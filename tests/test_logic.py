@@ -77,7 +77,8 @@ def test_chords_json_poprawny():
     data = common.load_chords()
     assert data["voicings"], "brak wojsingów"
     shapes = [v["frets"] for vs in data["voicings"].values() for v in vs]
-    shapes += list(data.get("chords", {}).values())
+    for v in data.get("chords", {}).values():          # akord → lista pozycji (lub stary format: jedna)
+        shapes += v if isinstance(v[0], list) else [v]
     for f in shapes:
         assert len(f) == 6, f"nie 6 strun: {f}"
         for x in f:
@@ -89,7 +90,7 @@ def test_kazdy_akord_bazy_ma_ksztalt():
     import glob, os, re
     shapes = common.load_chords().get("chords", {})
     brak = set()
-    for p in glob.glob(os.path.join(common.DB, "*.md")):
+    for p in glob.glob(os.path.join(common.DB, "**", "*.md"), recursive=True):   # wszystkie kolekcje
         if os.path.basename(p).startswith("_"): continue
         s = common.parse_md(p)
         for line in s["body"].split("\n"):
@@ -103,6 +104,26 @@ def test_kazdy_akord_bazy_ma_ksztalt():
                 if base and common.is_chord(base) and base not in shapes:
                     brak.add(base)
     assert not brak, "akordy bez kształtu w chords.json: " + ", ".join(sorted(brak))
+
+
+def test_wojsingi_brzmia_jak_akord():
+    # każda pozycja w chords.json['chords'] daje dokładnie dźwięki akordu, z prymą (lub dźwiękiem po „/”) w basie
+    import chord_finder as cf
+    for name, vs in common.load_chords()["chords"].items():
+        spec = cf.chord_spec(name)
+        if not spec: continue
+        root, req, opt, bass = spec
+        for f in (vs if isinstance(vs[0], list) else [vs]):
+            snd = [i for i, x in enumerate(f) if x != "x"]
+            ints = {(cf.TUNING[i] + f[i] - root) % 12 for i in snd}
+            assert (cf.TUNING[snd[0]] + f[snd[0]]) % 12 == bass or vs.index(f) == 0, f"{name} {f}: zły bas"
+            if vs.index(f) > 0:                       # pierwsza = ręczna (np. inwersja); generowane ściśle
+                assert req <= ints <= (req | opt), f"{name} {f}: dźwięki {sorted(ints)}"
+
+
+def test_hmm_to_nie_akord():
+    assert not common.is_chord("hmm") and not common.is_chord("Hmm,")
+    assert common.is_chord("h") and common.is_chord("hmaj7")
 
 
 @pytest.mark.parametrize("raw,canon", [
@@ -136,7 +157,7 @@ def test_baza_bez_notacji_miedzynarodowej():
     # po unifikacji w chwytach nie powinno być „#" ani międzynarodowego minoru (Am/Dm/Bm…)
     import glob, re, os
     bad = []
-    for p in glob.glob(os.path.join(common.DB, "*.md")):
+    for p in glob.glob(os.path.join(common.DB, "**", "*.md"), recursive=True):   # wszystkie kolekcje
         if os.path.basename(p).startswith("_"): continue
         s = common.parse_md(p)
         for line in s["body"].split("\n"):

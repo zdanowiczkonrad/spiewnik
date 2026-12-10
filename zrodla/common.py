@@ -51,6 +51,7 @@ def is_chord(tok):
     if not t: return False
     if _MARK.fullmatch(t): return True
     core=re.sub(r"[()\[\]]","",t).strip(".,;")             # zdejmij nawiasy (G(7)→G7, (h)→h) i interpunkcję
+    if re.fullmatch(r"[A-Ha-h]m{2,}", core): return False    # wykrzyknik „hmm"/„Hmm" w tekście, nie akord
     return bool(core) and bool(re.search(r"[A-Ha-h]",core)) and bool(_CLUSTER.fullmatch(core))
 
 def is_section_label(tok):

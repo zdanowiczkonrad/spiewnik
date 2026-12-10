@@ -68,14 +68,15 @@
   function openSong(nr) {
     var s = byNr[nr];
     if (!s) { closeSong(); return; }
-    var lyricsOnly = localStorage.getItem("lyricsOnly") !== "0";   // domyślnie bez chwytów; pokazujemy tylko po jawnym włączeniu
     songEl.innerHTML =
       '<span class="num">' + s.nr + '</span>'
       + '<h2>' + escapeHtml(s.title) + '</h2>'
       + '<div class="meta">' + [s.section, s.keyfmt ? "tonacja " + escapeHtml(s.keyfmt) : ""]
           .filter(Boolean).map(function (x) { return x.toUpperCase(); }).join("  ·  ") + '</div>'
-      + '<div class="body' + (lyricsOnly ? " lyrics-only" : "") + '" id="body">' + s.html + '</div>';
-    $("#toggleChords").setAttribute("aria-pressed", lyricsOnly ? "false" : "true");
+      + '<div class="songgrid"><div class="body" id="body">' + s.html + '</div>'
+      + '<aside class="cdpanel" id="cdpanel" aria-label="Diagramy chwytów"></aside></div>';
+    curNr = nr; curKeyfmt = s.keyfmt || "";
+    applyMode();
     applyNotation(songEl);
     songview.hidden = false;
     document.body.style.overflow = "hidden";
@@ -93,11 +94,33 @@
 
   // ---- sterowanie widokiem pieśni ----
   $("#back").addEventListener("click", function () { history.back(); });
+  // tryby chwytów (klik = następny): 0 sam tekst (bezszeryfowy) · 1 chwyty (monospace)
+  // · 2 chwyty + diagramy „trudnych" akordów po prawej · 3 chwyty + diagramy wszystkich
+  var MODES = [
+    { label: "Aa tekst",     title: "Sam tekst — kliknij: pokaż chwyty" },
+    { label: "♪ chwyty",     title: "Chwyty nad tekstem — kliknij: dodaj diagramy nietypowych akordów" },
+    { label: "♪ diagramy",   title: "Diagramy akordów nietypowych (7, 9, sus, przewroty…) — kliknij: wszystkie" },
+    { label: "♪ wszystkie",  title: "Diagramy wszystkich akordów — kliknij: sam tekst" }
+  ];
+  function chordMode() {
+    var m = localStorage.getItem("chordMode");
+    if (m === null) m = localStorage.getItem("lyricsOnly") === "0" ? 1 : 0;   // migracja starego przełącznika
+    m = parseInt(m, 10); return (m >= 0 && m < 4) ? m : 0;
+  }
+  function applyMode() {
+    var m = chordMode(), body = $("#body"), b = $("#toggleChords");
+    if (body) {
+      body.classList.toggle("lyrics-only", m === 0);
+      body.parentNode.classList.toggle("with-cd", m >= 2);
+    }
+    b.textContent = MODES[m].label; b.title = MODES[m].title;
+    b.setAttribute("aria-pressed", m ? "true" : "false");
+    $("#trgroup").hidden = (m === 0);
+    renderPanel();
+  }
   $("#toggleChords").addEventListener("click", function () {
-    var body = $("#body"); if (!body) return;
-    var on = body.classList.toggle("lyrics-only");
-    localStorage.setItem("lyricsOnly", on ? "1" : "0");
-    this.setAttribute("aria-pressed", on ? "false" : "true");
+    localStorage.setItem("chordMode", (chordMode() + 1) % 4);
+    applyMode();
   });
   function setSize(px) {
     px = Math.max(12, Math.min(28, px));
@@ -131,12 +154,65 @@
     return pre + core + post;
   }
   function notationUS() { return localStorage.getItem("notation") === "us"; }
-  function applyNotation(root) {
+
+  // ---- transpozycja (półtony) — tylko widok; baza i PDF bez zmian ----
+  var BASEPC = { C:0, D:2, E:4, F:5, G:7, A:9, H:11, B:10 };
+  var SP_MAJ = ["C","Cis","D","Es","E","F","Fis","G","As","A","B","H"];
+  var SP_MIN = ["c","cis","d","dis","e","f","fis","g","gis","a","b","h"];
+  function parsePL(tok) {                               // „cis7" → {pc:1, minor:true, rest:"7"}
+    var m = (tok || "").match(/^([A-Ha-h])(is|es|s(?!us))?(.*)$/);
+    if (!m) return null;
+    var U = m[1].toUpperCase(), acc = m[2] || "";
+    var pc = BASEPC[U] + (acc === "is" ? 1 : acc ? -1 : 0);
+    return { pc: (pc + 12) % 12, minor: m[1] !== U, rest: m[3] };
+  }
+  function transposeChord(tok, n) {
+    var p = parsePL(tok); if (!p || !n) return tok;
+    var pc = ((p.pc + n) % 12 + 12) % 12;
+    return (p.minor ? SP_MIN : SP_MAJ)[pc] + p.rest;
+  }
+  function transposeToken(tok, n) {                     // bas po /, sekwencje -, nawiasy, markery bez zmian
+    if (!n || /^[|/()\[\]:]+$/.test(tok) || /^\/?x\d+$/i.test(tok) || /^N\.C\.$/.test(tok)) return tok;
+    var m = tok.match(/^([(\[]*)(.*?)([)\].,;]*)$/);
+    return m[1] + m[2].split(/([/\-])/).map(function (p) {
+      return (p === "/" || p === "-") ? p : transposeChord(p, n);
+    }).join("") + m[3];
+  }
+  var curNr = null, curKeyfmt = "";
+  function curTr() { return curNr == null ? 0 : parseInt(localStorage.getItem("tr:" + curNr) || "0", 10); }
+  function setTr(n) {
+    n = ((n % 12) + 12) % 12; if (n > 6) n -= 12;      // zakres −5…+6
+    if (n) localStorage.setItem("tr:" + curNr, n); else localStorage.removeItem("tr:" + curNr);
+    applyNotation(songEl);
+  }
+  function showKey(tr) {                                // „tonacja C-dur" → po transpozycji
+    var meta = songEl.querySelector(".meta"); if (!meta || !curKeyfmt) return;
+    if (meta.dataset.orig === undefined) meta.dataset.orig = meta.textContent;
     var us = notationUS();
+    var k = curKeyfmt.replace(/([A-Ha-h](?:is|es|s)?)(?=-(dur|moll))/g, function (r) {
+      var t = transposeChord(r, tr); return us ? chordToUS(t).replace(/m$/, "") : t;
+    });
+    meta.textContent = meta.dataset.orig.replace(curKeyfmt.toUpperCase(), k.toUpperCase());
+  }
+  $("#trUp").addEventListener("click", function () { setTr(curTr() + 1); });
+  $("#trDown").addEventListener("click", function () { setTr(curTr() - 1); });
+  $("#trVal").addEventListener("click", function () { setTr(0); });
+
+  function applyNotation(root) {
+    var us = notationUS(), tr = (root === songEl) ? curTr() : 0;
     (root || document).querySelectorAll(".ch").forEach(function (el) {
       if (el.dataset.pl === undefined) el.dataset.pl = el.textContent;
-      el.textContent = us ? tokenToUS(el.dataset.pl) : el.dataset.pl;
+      var t = transposeToken(el.dataset.pl, tr);
+      el.dataset.cur = t;
+      el.textContent = us ? tokenToUS(t) : t;
     });
+    if (root === songEl) {
+      var tv = $("#trVal");
+      tv.textContent = tr > 0 ? "+" + tr : String(tr);
+      tv.dataset.on = tr ? "1" : "0";
+      showKey(tr);
+      renderPanel();
+    }
     document.querySelectorAll("#toggleNotation,#toggleNotationCd").forEach(function (b) {
       b.setAttribute("aria-pressed", us ? "true" : "false");
       b.textContent = us ? "B→H" : "H→B";
@@ -144,14 +220,14 @@
   }
 
   function chordSVG(frets) {
-    var W = 64, H = 82, padX = 9, padTop = 19, gw = W - 2 * padX, sp = gw / 5;
+    var W = 68, H = 82, padX = 11, padTop = 19, gw = W - 2 * padX, sp = gw / 5;
     var fr = frets.filter(function (f) { return typeof f === "number" && f > 0; });
     var top = 1, rows = 4;
     if (fr.length) { var lo = Math.min.apply(null, fr), hi = Math.max.apply(null, fr); if (hi > 4) { top = lo; rows = Math.max(4, hi - lo + 1); } }
     var rh = (H - padTop - 6) / rows, s = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="cd">';
     for (var i = 0; i < 6; i++) { var x = padX + i * sp; s += '<line x1="' + x + '" y1="' + padTop + '" x2="' + x + '" y2="' + (padTop + rh * rows) + '"/>'; }
     for (var r = 0; r <= rows; r++) { var y = padTop + rh * r; s += '<line x1="' + padX + '" y1="' + y + '" x2="' + (padX + gw) + '" y2="' + y + '"' + (r === 0 && top === 1 ? ' stroke-width="3"' : '') + '/>'; }
-    if (top > 1) s += '<text x="' + (padX + gw + 2) + '" y="' + (padTop + rh * 0.7) + '" class="cdfr">' + top + '</text>';
+    if (top > 1) s += '<text x="' + (padX - 4) + '" y="' + (padTop + rh * 0.7) + '" class="cdfr" text-anchor="end">' + top + '</text>';   // nr progu po lewej — nie nachodzi na struny
     frets.forEach(function (f, i) {
       var x = padX + i * sp;
       if (f === "x") s += '<text x="' + x + '" y="' + (padTop - 3) + '" class="cdx">×</text>';
@@ -183,24 +259,60 @@
   function toggleNotation() {
     localStorage.setItem("notation", notationUS() ? "pl" : "us");
     applyNotation(document);
+    if (!songview.hidden) applyNotation(songEl);
     if (!chordsview.hidden) renderChords();
   }
   $("#toggleNotation").addEventListener("click", toggleNotation);
   $("#toggleNotationCd").addEventListener("click", toggleNotation);
 
   // -- hover/tap: diagram pojedynczego akordu nad chwytem w pieśni --
-  var SHAPES = window.CHORD_SHAPES || {};
-  function chordKey(pl) {                               // token chwytu → klucz bazowy (bez nawiasów, bas, sekwencji)
-    var t = (pl || "").replace(/[()\[\]]/g, "").split(/[/\-]/)[0];
-    return t.replace(/[.,;]+$/, "");
+  var SHAPES = window.CHORD_SHAPES || {}, SHAPEIDX = {};
+  function shapeKey(name) {                             // klucz niezależny od pisowni: Gis7 = As7, D/fis = D/Fis
+    var parts = name.split("/"), p = parsePL(parts[0]);
+    if (!p) return name;
+    var k = p.pc + "|" + (p.minor ? "m" : "") + "|" + p.rest;
+    if (parts[1]) { var b = parsePL(parts[1]); if (!b || b.rest) return name; k += "/" + b.pc; }
+    return k;
+  }
+  Object.keys(SHAPES).forEach(function (k) { var sk = shapeKey(k); if (!SHAPEIDX[sk]) SHAPEIDX[sk] = SHAPES[k]; });
+  function findShapes(name) {                           // Gis7 = As7, Disdim7 = Esdim7 …
+    var v = SHAPES[name] || SHAPEIDX[shapeKey(name)];
+    if ((!v || !v.length) && name.indexOf("/") > 0) return findShapes(name.split("/")[0]);   // bez kształtu z basem → sam akord
+    if (!v || !v.length) return null;
+    return Array.isArray(v[0]) ? v : [v];              // stary format: jeden kształt
+  }
+  function chordKey(pl) {                               // token chwytu → pierwszy akord (bez nawiasów i sekwencji, z basem)
+    var t = (pl || "").replace(/[()\[\]]/g, "").split("-")[0];
+    return t.replace(/^\/+/, "").replace(/[.,;]+$/, "");
+  }
+  function isBasic(name) {                              // podstawowy = czysty dur/moll bez basu (C, a, Fis, h)
+    var p = parsePL(name); return !!p && p.rest === "" && name.indexOf("/") < 0;
+  }
+  function renderPanel() {
+    var panel = $("#cdpanel"); if (!panel) return;
+    var m = chordMode(); if (m < 2) { panel.innerHTML = ""; return; }
+    var us = notationUS(), seen = {}, h = "";
+    songEl.querySelectorAll(".body .ch").forEach(function (el) {
+      var t = (el.dataset.cur || el.textContent).replace(/[()\[\]]/g, "");
+      t.split("-").forEach(function (c) {
+        c = c.replace(/^\/+/, "").replace(/[.,;]+$/, "");
+        if (!c || !parsePL(c)) return;                  // markery: |, /x2, N.C.
+        if (m === 2 && isBasic(c)) return;
+        var k = shapeKey(c); if (seen[k]) return; seen[k] = 1;
+        var sh = findShapes(c); if (!sh) return;
+        h += '<figure class="cdcell"><figcaption>' + escapeHtml(us ? tokenToUS(c) : c) + '</figcaption>' + chordSVG(sh[0]) + '</figure>';
+      });
+    });
+    panel.innerHTML = h || '<p class="cdnone">brak nietypowych akordów</p>';
   }
   var pop = document.createElement("div"); pop.className = "chordpop"; pop.hidden = true;
   document.body.appendChild(pop);
   function showPop(el) {
-    var pl = el.dataset.pl !== undefined ? el.dataset.pl : el.textContent;
-    var shape = SHAPES[chordKey(pl)];
-    if (!shape) { hidePop(); return; }
-    pop.innerHTML = '<div class="chordpop-name">' + escapeHtml(el.textContent) + '</div>' + chordSVG(shape);
+    var pl = el.dataset.cur !== undefined ? el.dataset.cur : (el.dataset.pl !== undefined ? el.dataset.pl : el.textContent);
+    var shapes = findShapes(chordKey(pl));
+    if (!shapes) { hidePop(); return; }
+    pop.innerHTML = '<div class="chordpop-name">' + escapeHtml(el.textContent) + '</div>'
+      + '<div class="chordpop-row">' + shapes.map(chordSVG).join("") + '</div>';
     pop.hidden = false; pop._for = el;
     var r = el.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
     pop.style.left = Math.min(innerWidth - pw - 6, Math.max(6, r.left + r.width / 2 - pw / 2)) + "px";

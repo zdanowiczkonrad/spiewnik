@@ -53,7 +53,14 @@ header.top h1{font-family:Playfair,serif;font-weight:700;font-size:26px;margin:0
 .iconbtn{font:inherit;font-size:15px;padding:8px 12px;border:1px solid var(--hair);border-radius:10px;
   background:var(--bg);color:var(--ink);cursor:pointer}
 .iconbtn:active{background:#f0f0f0}
-.songtools{display:flex;gap:6px;align-items:center}
+.songtools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.trgroup{display:inline-flex;align-items:center}
+.trgroup .iconbtn{border-radius:0;padding:8px 9px}
+.trgroup .iconbtn:first-child{border-radius:10px 0 0 10px}
+.trgroup .iconbtn:last-child{border-radius:0 10px 10px 0}
+.trgroup .trval{border-left:0;border-right:0;min-width:3em;font-variant-numeric:tabular-nums}
+.trgroup .trval[data-on="1"]{color:var(--bg);background:var(--ink)}
+.trgroup[hidden]{display:none}
 #toggleChords[aria-pressed="false"]{color:var(--gry)}
 .song{max-width:var(--maxw);margin:0 auto;padding:18px 16px 80px}
 .song .num{display:inline-block;background:var(--ink);color:#fff;font-size:12px;
@@ -67,6 +74,19 @@ header.top h1{font-family:Playfair,serif;font-weight:700;font-size:26px;margin:0
 .ch{color:var(--chord);font-weight:700}
 .body.lyrics-only .ch{display:none}
 .body.lyrics-only .ln.chordline{display:none}
+.body.lyrics-only{font-family:Instrument,system-ui,-apple-system,sans-serif;line-height:1.55}
+/* diagramy akordów po prawej (tryby 3–4) */
+.songgrid{display:flex;gap:14px;align-items:flex-start}
+.songgrid .body{flex:1;min-width:0}
+.cdpanel{display:none}
+.songgrid.with-cd .cdpanel{display:grid;grid-template-columns:52px;gap:6px 8px;align-content:start;
+  position:sticky;top:64px;max-height:calc(100vh - 76px);overflow-y:auto;flex:none;
+  padding-left:10px;border-left:1px solid var(--hair)}
+.cdpanel .cdcell{margin:0;text-align:center}
+.cdpanel .cdcell figcaption{font-family:Cousine,monospace;font-weight:700;font-size:11px;margin:0 0 -2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cdpanel svg.cd{width:52px;height:auto;display:block}
+.cdnone{font-size:11px;color:var(--gry);margin:0;width:52px}
 
 .sitever{padding:24px 0 40px}
 .sitever .wrap{color:var(--lgy);font-size:12px;text-align:center}
@@ -104,9 +124,13 @@ svg.cd .cdfr{fill:var(--gry);font-size:7px;font-family:Instrument,sans-serif}
 .chordpop{position:fixed;z-index:50;pointer-events:none;background:var(--bg);border:1px solid var(--ink);
   border-radius:8px;padding:6px 8px 4px;box-shadow:0 4px 16px rgba(0,0,0,.18);text-align:center}
 .chordpop svg.cd{width:60px;height:auto}
+.chordpop-row{display:flex;gap:4px}
 .chordpop-name{font-family:Cousine,monospace;font-weight:700;font-size:13px;margin-bottom:1px}
 
 @media (min-width:600px){
+  .songgrid.with-cd .cdpanel{grid-template-columns:repeat(2,60px)}
+  .cdpanel svg.cd{width:60px}
+  .song:has(.with-cd){max-width:calc(var(--maxw) + 160px)}
   header.top h1{font-size:30px}
   .song h2{font-size:30px}
 }

@@ -109,6 +109,11 @@ __DOWNLOADS__
     <div class="songtools">
       <button id="toggleNotation" class="iconbtn" aria-pressed="false" title="Notacja polska / amerykańska">H↔B</button>
       <button id="toggleChords" class="iconbtn" aria-pressed="true">♪ chwyty</button>
+      <span class="trgroup" id="trgroup">
+        <button id="trDown" class="iconbtn" aria-label="Transponuj o pół tonu w dół" title="Pół tonu w dół">−½</button>
+        <button id="trVal" class="iconbtn trval" title="Transpozycja (kliknij, by wrócić do oryginału)">0</button>
+        <button id="trUp" class="iconbtn" aria-label="Transponuj o pół tonu w górę" title="Pół tonu w górę">+½</button>
+      </span>
       <button id="fontMinus" class="iconbtn" aria-label="Mniejszy tekst">A−</button>
       <button id="fontPlus" class="iconbtn" aria-label="Większy tekst">A+</button>
     </div>

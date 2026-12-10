@@ -57,6 +57,24 @@ nie widać wprost z kodu.
 - Uwaga na kolizję nazw: w bloku rozpoznawania akordów używaj `_cROOT/_cACC/_cSUF`, nie
   `_ROOT/_ACC/_SUF` (te ostatnie należą do `fmt_key`).
 
+## Diagramy chwytów i transpozycja (web)
+
+- `chords.json['chords']`: nazwa akordu → **lista pozycji** (każda = 6 progów E→e). Pierwsza pozycja
+  to kształt ręczny (zostaje), kolejne generuje `zrodla/chord_finder.py` (przeszukanie gryfu,
+  weryfikacja dźwięków vs interwały akordu). Po dodaniu pieśni z nowym typem akordu:
+  `python3 zrodla/chord_finder.py --fill` — dopisze brakujące akordy **na wszystkich 12 prymach**
+  (potrzebne do transpozycji). `python3 zrodla/chord_finder.py c7 G7b9` = podgląd propozycji.
+  Nowy sufiks (np. `13`) trzeba dodać do `QUAL` w `chord_finder.py`.
+- Testy pilnują: każdy chwyt z bazy (wszystkie kolekcje) ma kształt, a generowane pozycje brzmią jak akord.
+- Transpozycja (±½ tonu) działa **tylko w przeglądarce** (`web/app.js`, zapamiętywana per pieśń
+  w `localStorage`); baza i PDF się nie zmieniają. Pisownia po transpozycji: C Cis D Es E F Fis G As A B H
+  (moll: c cis d dis e f fis g gis a b h). Hover szuka kształtu po klasie dźwięku, więc `Gis7` = `As7`.
+- Przycisk chwytów na stronie ma 4 tryby (klik = następny, `localStorage.chordMode`): 0 sam tekst
+  (bezszeryfowy) · 1 chwyty (monospace) · 2 + kolumna diagramów nietypowych akordów (wszystko poza
+  czystym dur/moll: 7, 9, sus, dim, przewroty `C/E`…) w kolejności wystąpienia, bez powtórzeń · 3 + też podstawowe.
+- Akordy z basem (`C/E`, `f6/D`) mają własne kształty w `chords.json` (bas po „/" w basie gitary);
+  brak takiego kształtu → strona pokazuje sam akord bez basu.
+
 ## Wersja buildu i kod QR
 
 - `BUILD_VERSION` (w `common.py`) = `RRRR-MM-DD · hash` ostatniego commita (z gita; przy braku
