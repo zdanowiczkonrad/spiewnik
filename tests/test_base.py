@@ -57,9 +57,10 @@ def test_selected_obecne_w_bazie_i_nie_stuby():
     assert not stuby, "tytuły z SELECTED będące stubami: " + ", ".join(stuby)
 
 
-def test_kazda_kolekcja_niepusta():
+def test_kazda_kolekcja_ma_folder():
+    # folder musi istnieć (literówka w `src`); pusta, świeżo dodana kolekcja jest OK — generatory ją pomijają
     for name, book in FOLDER_BOOKS.items():
-        assert _files(book), f"pusta kolekcja: {name}"
+        assert os.path.isdir(book["src"]), f"brak folderu kolekcji {name}: {book['src']}"
 
 
 def test_tytuly_unikalne_w_kolekcji():

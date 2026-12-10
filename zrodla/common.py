@@ -40,10 +40,10 @@ def slug(t):
 
 # --- rozpoznanie chwytów (notacja polska A-H / a-h) ---
 _cACC=r"(?:is|es|s(?!us)|#|b)"; _cROOT=r"[A-Ha-h]"+_cACC+"?"  # „s" = polski bemol Es/As (ale nie „sus")
-_cSUF=r"(?:maj7|maj|m11|m9|m7|m6|m|sus2|sus4|sus|dim|aug|add9|add|13|11|9|7|6|5|4|2|0|b5|\+)"
+_cSUF=r"(?:b9|#9|#5|maj7|maj|m11|m9|m7|m6|m|sus2|sus4|sus|dim|aug|add9|add|13|11|9|7|6|5|4|2|0|b5|\+)"
 _cCHORD=_cROOT+_cSUF+r"*(?:/"+_cROOT+_cSUF+r"*)*"          # akord (+ opcjonalny bas po „/", np. G/h)
 _CLUSTER=re.compile(r"^/?"+_cCHORD+r"(?:-"+_cCHORD+r")*$")  # ciąg akordów łączony „-", z opcjonalnym wiodącym „/"
-_MARK=re.compile(r"^(?:[|/()\[\]:]+|/?x\d+|\d+x)$")
+_MARK=re.compile(r"^(?:[|/()\[\]:]+|/?x\d+|\d+x|N\.C\.)$")   # N.C. = „no chord" (pauza instrumentu)
 # etykieta sekcji w linii-legendzie chwytów (NIE każde słowo z dwukropkiem — tylko nazwy sekcji)
 _LABEL=re.compile(r"^(?:zwrotka|zwr|zw|ref|refren|refr|bridge|most|intro|outro|coda|pre|prechorus|finał|final|solo|interludium)\.?:$", re.I)
 def is_chord(tok):
@@ -194,7 +194,7 @@ def parse_md(path):
     mb=re.search(r"```[^\n]*\n(.*?)\n```",txt,re.S)
     body=mb.group(1) if mb else ""
     return {"title":title,"section":field("Przeznaczenie"),"key":field("Tonacja"),
-            "source":field("Źródło"),"body":body,"stub":("⚠️" in txt and not body)}
+            "source":field("Źródło"),"body":body,"path":path,"stub":("⚠️" in txt and not body)}
 
 def _md_files(db, recursive=False):
     """Pliki .md kolekcji (z pominięciem _*.md). recursive=True → także podkatalogi

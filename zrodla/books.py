@@ -78,6 +78,26 @@ BOOKS = {
         "chord_index":   False,
         "site_title":    "Pieśni zagraniczne",
     },
+    # ── kolędy i pastorałki (+ pieśni adwentowe) ──
+    "koledy": {
+        "src":           os.path.join(DB, "koledy"),
+        "recursive":     False,
+        "slug":          "koledy",
+        "nav_label":     "Kolędy",
+        "header":        "KOLĘDY I PASTORAŁKI",
+        "cover_title":   "Kolędy",
+        "kicker_chords": "ŚPIEWNIK · KOLĘDY I PASTORAŁKI — CHWYTY",
+        "kicker_plain":  "ŚPIEWNIK · KOLĘDY I PASTORAŁKI — TEKSTY",
+        "subtitle":      "Kolędy i pastorałki",
+        "credit":        CREDIT,
+        "notation_note": NOTE,
+        "base_chords":   "Śpiewnik kolędy – chwyty",
+        "base_plain":    "Śpiewnik kolędy – teksty",
+        "pdf_dir":       os.path.join(ROOT, "koledy"),
+        "qr":            False,
+        "chord_index":   False,
+        "site_title":    "Kolędy",
+    },
     # ── 18. urodziny Nadii — składanka po TYTUŁACH z polskie + zagraniczne ──
     "18-nadia": {
         "list":          os.path.join(DB, "18-nadia.md"),
@@ -101,6 +121,11 @@ BOOKS = {
 }
 
 DEFAULT_BOOK = "religijne"
+
+
+def has_songs(book):
+    """Czy kolekcja ma choć jedną pieśń (pusty, świeżo dodany folder → pomijany przy generowaniu)."""
+    return bool(load_book(book)[0])
 
 
 def get_book(name=DEFAULT_BOOK):

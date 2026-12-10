@@ -9,7 +9,7 @@ import common
     "G", "D", "e", "h", "A7", "Cmaj7", "D/F#", "gis", "fis", "Dsus2", "Bm7",
     "Asus4", "H7", "|", "/x2", "(", "[/]",
     # warianty zapisu naprawione po zgłoszeniu (nawiasy wewnętrzne, łączenie „-", wiodący „/")
-    "G(7)", "(h)", "(fis)", "G/h", "h-A-h", "/D-Dsus4",
+    "G(7)", "(h)", "(fis)", "G/h", "h-A-h", "/D-Dsus4", "N.C.",
 ])
 def test_is_chord_positive(tok):
     assert common.is_chord(tok)

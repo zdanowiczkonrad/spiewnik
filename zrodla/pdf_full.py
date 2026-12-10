@@ -12,6 +12,8 @@ from books import get_book, load_book, DEFAULT_BOOK
 def _arg(flag, default):
     return sys.argv[sys.argv.index(flag)+1] if flag in sys.argv and sys.argv.index(flag)+1<len(sys.argv) else default
 BOOK = get_book(_arg("--collection", DEFAULT_BOOK))
+if BOOK.get("pdf", True) is False:
+    sys.exit("Kolekcja ma wyłączone PDF-y (\"pdf\": False w books.py) — pominięto.")
 
 # ---------- wczytanie kolekcji (folderowej lub składanki po tytułach) ----------
 songs, missing = load_book(BOOK)
@@ -20,6 +22,7 @@ content=sorted([s for s in songs if not s["stub"]], key=lambda s: fold(s["title"
 stubs  =sorted([s for s in songs if s["stub"]],     key=lambda s: fold(s["title"]))
 for i,s in enumerate(content,1): s["nr"]=i
 N=len(content)
+if not N: sys.exit("Kolekcja jest pusta (brak pieśni z treścią) — PDF pominięty.")
 
 # ---------- PDF ----------
 class PDF(SongbookPDF):

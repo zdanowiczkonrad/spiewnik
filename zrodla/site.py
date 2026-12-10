@@ -8,7 +8,7 @@ Buduje samodzielny katalog `docs/` z bazy `Baza_piesni/*.md`:
 Linki są względne — działa pod dowolną ścieżką (np. zdanowicz.dev/spiewnik/)."""
 import os, re, sys, json, glob, html, shutil
 from common import ROOT, FONTS, fold, fmt_key, chord_run, is_section_label, BUILD_VERSION, load_chords
-from books import BOOKS, DEFAULT_BOOK, get_book, load_book, site_dir, rel_url
+from books import BOOKS, DEFAULT_BOOK, get_book, load_book, site_dir, rel_url, has_songs
 
 WEB  = os.path.join(ROOT, "web")
 DOCS = os.path.join(ROOT, "docs")
@@ -63,6 +63,7 @@ def copy_assets(book):
         shutil.copy2(os.path.join(FONTS, f), os.path.join(site, "fonts", f))
     pdfs = sorted(p for p in glob.glob(os.path.join(book["pdf_dir"], "*.pdf"))
                   if not os.path.basename(p).startswith("_"))   # pomiń pliki robocze (_podglad…)
+    if book.get("pdf", True) is False: pdfs = []                 # kolekcja bez PDF-ów
     for p in pdfs:
         shutil.copy2(p, os.path.join(site, "pdf", os.path.basename(p)))
     return [os.path.basename(p) for p in pdfs]
@@ -79,7 +80,7 @@ def booknav_html(current):
     """Linki w stopce do pozostałych śpiewników (względne URL-e między kolekcjami)."""
     cur = BOOKS[current]
     links = ['<a href="%s">%s</a>' % (rel_url(cur["slug"], b["slug"]), html.escape(b["nav_label"]))
-             for name, b in BOOKS.items() if name != current]
+             for name, b in BOOKS.items() if name != current and has_songs(b)]
     return '<nav class="booknav"><span>Inne śpiewniki:</span> %s</nav>' % " ".join(links)
 
 PAGE = """<!doctype html>
@@ -158,6 +159,8 @@ def main():
         build_site(name, get_book(name))
     else:
         for name, book in BOOKS.items():
+            if not has_songs(book):        # np. świeżo dodana, jeszcze pusta kolekcja
+                print("POMINIĘTO: kolekcja %s jest pusta" % name); continue
             build_site(name, book)
 
 if __name__ == "__main__":

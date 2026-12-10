@@ -31,7 +31,9 @@ nie widać wprost z kodu.
 - **Pułapka H/B przy imporcie tabów pop.** Samotne `B` w zapisie międzynarodowym = H (B-dur);
   `canon_chord` traktuje samotne `B` jak Bb (polskie B), więc po `unify_notation.py` ręcznie zamień
   takie `B`→`H` (zob. `szampan-sanah.md`). `Bb`→`B`, `Em`→`e`, `C#m`→`cis`, `F#m`→`fis` idą automatem.
-- **`generuj.py` niczego nie tworzy ani nie nadpisuje** — skanuje bazę i odświeża `_INDEKS.md`.
+- **`generuj.py` nie zmienia treści bazy** — skanuje ją, odświeża `_INDEKS.md` każdej kolekcji oraz
+  `REJESTR.md` w korzeniu (wszystkie linki: strony, PDF-y, foldery + lista pieśni pogrupowana wg
+  `Przeznaczenie`). Pusta, świeżo dodana kolekcja (np. `koledy/`) jest pomijana przez `site.py`/`pdf_full.py`.
   Uruchamiaj po ręcznych zmianach w bazie, przed generowaniem PDF.
 - **Nazwa pliku = slug tytułu.** Dla nowej pieśni nazwij plik zgodnie z tytułem z nagłówka `#`,
   z ręcznym mapowaniem `ł→l`/`Ł→L` (NFKD nie rozkłada „ł"), małe litery, spacje → `-`.
