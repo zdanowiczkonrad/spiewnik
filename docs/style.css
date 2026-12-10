@@ -79,13 +79,13 @@ header.top h1{font-family:Playfair,serif;font-weight:700;font-size:26px;margin:0
 .songgrid{display:flex;gap:14px;align-items:flex-start}
 .songgrid .body{flex:1;min-width:0}
 .cdpanel{display:none}
-.songgrid.with-cd .cdpanel{display:grid;grid-template-columns:52px;gap:6px 8px;align-content:start;
+.songgrid.with-cd .cdpanel{display:grid;grid-template-columns:auto;gap:6px 10px;align-content:start;
   position:sticky;top:64px;max-height:calc(100vh - 76px);overflow-y:auto;flex:none;
   padding-left:10px;border-left:1px solid var(--hair)}
 .cdpanel .cdcell{margin:0;text-align:center}
-.cdpanel .cdcell figcaption{font-family:Cousine,monospace;font-weight:700;font-size:11px;margin:0 0 -2px;
+.cdpanel .cdcell figcaption{font-family:Cousine,monospace;font-weight:700;font-size:calc(var(--song-size) * .7);margin:0 0 -2px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cdpanel svg.cd{width:52px;height:auto;display:block}
+.cdpanel svg.cd{width:calc(var(--song-size) * 3.1);max-width:none;height:auto;display:block}   /* rośnie z A+ */
 .cdnone{font-size:11px;color:var(--gry);margin:0;width:52px}
 
 .sitever{padding:24px 0 40px}
@@ -128,9 +128,8 @@ svg.cd .cdfr{fill:var(--gry);font-size:7px;font-family:Instrument,sans-serif}
 .chordpop-name{font-family:Cousine,monospace;font-weight:700;font-size:13px;margin-bottom:1px}
 
 @media (min-width:600px){
-  .songgrid.with-cd .cdpanel{grid-template-columns:repeat(2,60px)}
-  .cdpanel svg.cd{width:60px}
-  .song:has(.with-cd){max-width:calc(var(--maxw) + 160px)}
+  .cdpanel svg.cd{width:calc(var(--song-size) * 3.6)}
+  .song:has(.with-cd){max-width:calc(var(--maxw) + var(--cdw, 160px))}   /* --cdw liczy layoutPanel() */
   header.top h1{font-size:30px}
   .song h2{font-size:30px}
 }

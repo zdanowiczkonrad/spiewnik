@@ -81,6 +81,7 @@
     songview.hidden = false;
     document.body.style.overflow = "hidden";
     songview.scrollTop = 0;
+    layoutPanel();                           // pomiar diagramów dopiero gdy widok jest widoczny
   }
   function closeSong() {
     songview.hidden = true;
@@ -126,6 +127,7 @@
     px = Math.max(12, Math.min(28, px));
     document.documentElement.style.setProperty("--song-size", px + "px");
     localStorage.setItem("songSize", px);
+    if (typeof layoutPanel === "function" && $("#cdpanel")) layoutPanel();   // diagramy rosną z czcionką
   }
   $("#fontPlus").addEventListener("click", function () { setSize(curSize() + 1); });
   $("#fontMinus").addEventListener("click", function () { setSize(curSize() - 1); });
@@ -304,7 +306,27 @@
       });
     });
     panel.innerHTML = h || '<p class="cdnone">brak nietypowych akordów</p>';
+    layoutPanel();
   }
+  // desktop: diagramy wypełniają wysokość okna, nadmiar → kolejne kolumny (max 4); telefon: 1 kolumna z przewijaniem
+  function layoutPanel() {
+    var panel = $("#cdpanel"); if (!panel) return;
+    var cells = panel.querySelectorAll(".cdcell"), song = $("#song");
+    panel.style.gridTemplateRows = ""; panel.style.gridAutoFlow = ""; panel.style.gridTemplateColumns = "";
+    song.style.removeProperty("--cdw");
+    if (!cells.length || chordMode() < 2 || innerWidth < 600) return;
+    var gapY = 6, gapX = 10, cellH = cells[0].offsetHeight, cellW = cells[0].offsetWidth;
+    var avail = innerHeight - 76;
+    var rows = Math.max(1, Math.floor((avail + gapY) / (cellH + gapY)));
+    var maxCols = Math.max(1, Math.min(4, Math.floor((innerWidth - 480) / (cellW + gapX))));
+    var cols = Math.min(maxCols, Math.ceil(cells.length / rows));
+    rows = Math.ceil(cells.length / cols);              // wyrównaj kolumny; przy braku miejsca panel się przewija
+    panel.style.gridAutoFlow = "column";
+    panel.style.gridTemplateRows = "repeat(" + rows + ", auto)";
+    panel.style.gridTemplateColumns = "none";
+    song.style.setProperty("--cdw", (cols * (cellW + gapX) + 24) + "px");
+  }
+  var _lt; window.addEventListener("resize", function () { clearTimeout(_lt); _lt = setTimeout(layoutPanel, 120); });
   var pop = document.createElement("div"); pop.className = "chordpop"; pop.hidden = true;
   document.body.appendChild(pop);
   function showPop(el) {
