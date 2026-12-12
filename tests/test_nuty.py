@@ -178,3 +178,12 @@ def test_uklad_partytury_cicha_noc():
     assert [e[6] for e in items if e[0] == "text" and e[4] == "semi" and e[6] not in ("S A", "T B")][:3] == ["C", "d", "G7"]
     assert sum(1 for e in items if e[0] == "lyric") == 39        # sylaby 1. zwrotki
     assert 0 < h < 1000
+
+
+def test_pdf_nuty_stopka_z_domena_koled(tmp_path, monkeypatch):
+    import pdf_nuty
+    sites = []
+    orig = pdf_nuty.page_for_song
+    monkeypatch.setattr(pdf_nuty, "page_for_song", lambda pdf, s, nr, title, site: (sites.append(site), orig(pdf, s, nr, title, site)))
+    pdf_nuty.build("koledy", out=str(tmp_path / "n.pdf"))
+    assert sites and set(sites) == {"koledy.zdanowicz.dev"}

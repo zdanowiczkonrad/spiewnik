@@ -484,7 +484,7 @@ def build(book_name="koledy", out=None):
         return None
     title = book["base_chords"].replace(" – chwyty", " – nuty (SATB)")
     out = out or os.path.join(book["pdf_dir"], title + ".pdf")
-    site = (SITE_URL.split("://", 1)[-1].rstrip("/") + ("/" + book["slug"] if book["slug"] else ""))
+    site = book.get("site_url") or (SITE_URL.split("://", 1)[-1].rstrip("/") + ("/" + book["slug"] if book["slug"] else ""))
     pdf = PDF(format="A4"); pdf.set_margins(PAD * K, PAD * K, PAD * K); pdf.set_auto_page_break(False)
     add_fonts(pdf)
     pdf.set_title(title)

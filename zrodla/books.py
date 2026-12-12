@@ -97,6 +97,7 @@ BOOKS = {
         "qr":            False,
         "chord_index":   False,
         "site_title":    "Kolędy",
+        "site_url":      "koledy.zdanowicz.dev",   # własna domena (przekierowuje na spiewnik.zdanowicz.dev/koledy/)
     },
     # ── 18. urodziny Nadii — składanka po TYTUŁACH z polskie + zagraniczne ──
     "18-nadia": {
