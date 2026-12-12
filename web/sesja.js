@@ -699,6 +699,7 @@
   // UCZESTNIK
   // ======================================================================================
   var ucz = null;     // {kod, id, imie, host, stan, polaczony}
+  var zdarzenieWidoku = false;   // strona wysyła zdarzenie 'view' (wtedy odpytywanie widoku rzadkie)
   var SCIEZKA = /^\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]*$/;   // tylko ścieżka tej samej domeny, bez „//”
   var pasek = null, U = {};
 
@@ -716,7 +717,8 @@
     synchronizuj(6).then(function () { wyslijWidok(); if (ucz && ucz.stan) zastosuj(ucz.stan); });
     ucz.zegarTimer = setInterval(function () { synchronizuj(3).then(wyslijWidok); }, 30000);
     ucz.dryf = setInterval(korygujDryf, 500);
-    ucz.widokTimer = setInterval(function () { var w = JSON.stringify(widokTeraz()); if (w !== ucz.ostWidok) wyslijWidok(); }, 2000);
+    // widok przychodzi zdarzeniem 'view' (init); odpytywanie tylko na wypadek, gdyby strona go nie wysyłała
+    ucz.widokTimer = setInterval(function () { var w = JSON.stringify(widokTeraz()); if (w !== ucz.ostWidok) wyslijWidok(); }, zdarzenieWidoku ? 15000 : 2000);
     ucz.str = strumien("/api/sesja/" + ucz.kod + "/zdarzenia", { "X-Uczestnik": ucz.id },
       function (nazwa, d) {
         if (nazwa === "hello") { ucz.host = d.host; rysujPasek(); }
@@ -910,7 +912,11 @@
     S = window.Spiewnik;
     if (!S || typeof S.state !== "function") return false;
     wstawPrzyciski();
-    if (typeof S.on === "function") S.on("state", function () { if (host) naZmianeHost(); else if (ucz) rysujPasek(); });
+    if (typeof S.on === "function") {
+      S.on("state", function () { if (host) naZmianeHost(); else if (ucz) rysujPasek(); });
+      S.on("view", function () { if (ucz) wyslijWidok(); });
+      zdarzenieWidoku = typeof S.view === "function";
+    }
     window.addEventListener("hashchange", czytajHash);
 
     var z = wczytaj(SS_SESJA), hm = /(?:^#|&)s=(\d{4})\b/.exec(location.hash);

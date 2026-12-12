@@ -87,6 +87,7 @@
     layoutPanel();                           // pomiar diagramów dopiero gdy widok jest widoczny
     musicShown();
     if (changed) emit();
+    emitView();
   }
   function closeSong() {
     var was = !songview.hidden;
@@ -134,6 +135,7 @@
   $("#toggleChords").addEventListener("click", function () {
     localStorage.setItem("chordMode", (chordMode() + 1) % 4);
     applyMode();
+    emitView();
   });
   function setSize(px) {
     px = Math.max(12, Math.min(28, px));
@@ -488,11 +490,11 @@
     if (b) {
       P.tab = b.dataset.tab; localStorage.setItem("songTab", P.tab);
       applyTab(); applyMode(); measureBar();
-      P.follow = ""; cursor(true);
+      P.follow = ""; cursor(true); emitView();
       return;
     }
     var c = e.target.closest(".chip");
-    if (c) { P.voice = c.dataset.v; localStorage.setItem("noteVoice", P.voice); applyTab(); renderScore(); P.follow = ""; cursor(true); }
+    if (c) { P.voice = c.dataset.v; localStorage.setItem("noteVoice", P.voice); applyTab(); renderScore(); P.follow = ""; cursor(true); emitView(); }
   });
 
   function chordShown(pl) { var t = transposeToken(pl, curTr()); return { cur: t, txt: notationUS() ? tokenToUS(t) : t }; }
@@ -698,7 +700,7 @@
   $("#pMute").addEventListener("click", function () {
     localStorage.setItem("muted", muted() ? "0" : "1");
     if (muted()) silence();
-    playerUI();
+    playerUI(); emitView();
   });
   $("#pOthers").addEventListener("click", function () { localStorage.setItem("othersVoices", others() === "quiet" ? "off" : "quiet"); playerUI(); });
   var _rt; window.addEventListener("resize", function () {
@@ -717,6 +719,22 @@
     var st = state();
     listeners.forEach(function (fn) { try { fn(st); } catch (e) { if (window.console) console.error(e); } });
   }
+  // widok uczestnika (nie steruje odtwarzaniem): co widzi i czy ma wyciszony dźwięk
+  function view() {
+    var nuty = nutyTab(), v = "";
+    if (nuty) {
+      if (P.voice === "*") v = "wszystkie";
+      else M.voices.forEach(function (x) { if (x.id === P.voice) v = (x.name || x.id).toLowerCase(); });
+    }
+    return { mode: nuty ? "nuty" : (chordMode() ? "chwyty" : "tekst"), voice: v, muted: muted() };
+  }
+  var viewListeners = [], lastView = "";
+  function emitView() {
+    var v = view(), k = JSON.stringify(v);
+    if (k === lastView) return;
+    lastView = k;
+    viewListeners.forEach(function (fn) { try { fn(v); } catch (e) { if (window.console) console.error(e); } });
+  }
   window.Spiewnik = {
     openSong: function (nr) {
       nr = parseInt(nr, 10); if (!byNr[nr]) return;
@@ -732,7 +750,12 @@
     setVerse: function (n) { if (M) { seekTo((Math.max(1, Math.min(M.verses || 1, n | 0)) - 1) * VLEN); emit(); } },
     setTranspose: function (n) { if (curNr != null) setTr(n | 0); },
     state: state,
-    on: function (ev, fn) { if (ev === "state" && typeof fn === "function") listeners.push(fn); },
+    view: view,
+    on: function (ev, fn) {
+      if (typeof fn !== "function") return;
+      if (ev === "state") listeners.push(fn);
+      else if (ev === "view") viewListeners.push(fn);
+    },
     setRemote: function (b) { remote = !!b; playerUI(); }
   };
 
