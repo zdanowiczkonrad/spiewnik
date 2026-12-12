@@ -26,6 +26,9 @@ CASES = [
      os.path.join("18-nadii", "Śpiewnik Nadia – chwyty.pdf")),
     (["pdf_full.py", "--collection", "18-nadia", "--plain"],
      os.path.join("18-nadii", "Śpiewnik Nadia – teksty.pdf")),
+    # nuty (SATB) — pieśni kolęd z blokiem ```abc, jedna na stronę A4
+    (["pdf_nuty.py"],
+     os.path.join("koledy", "Śpiewnik kolędy – nuty (SATB).pdf")),
 ]
 
 

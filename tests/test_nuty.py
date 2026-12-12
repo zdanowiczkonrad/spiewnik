@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Parser ABC (zrodla/nuty.py) → model nut oraz parse_md z drugim blokiem ```abc."""
-import os, json
+import os, re, json
 import pytest
 import common
 from nuty import parse_abc, parse_key, ABCError, verse_line_syllables
@@ -154,3 +154,27 @@ def test_parse_md_zly_abc_podaje_plik(tmp_path):
     p.write_text("# X\n\n```\nLa\n```\n\n```abc\nX:1\nK:C\nC Q\n```\n", encoding="utf-8")
     with pytest.raises(ValueError, match="zly.md"):
         common.parse_md(str(p))
+
+
+def test_pdf_nuty_strona_na_piesn_i_pomija_bez_nut(tmp_path):
+    import pdf_nuty
+    out = pdf_nuty.build("koledy", out=str(tmp_path / "n.pdf"))
+    data = open(out, "rb").read()
+    assert data.startswith(b"%PDF")
+    from books import get_book, load_book
+    with_music = [s for s in load_book(get_book("koledy"))[0] if s["music"]]
+    assert int(re.search(rb"/Count (\d+)", data).group(1)) == len(with_music)   # strona na pieśń
+    assert pdf_nuty.build("polskie", out=str(tmp_path / "p.pdf")) is None     # brak nut → brak PDF
+    assert not (tmp_path / "p.pdf").exists()
+
+
+def test_uklad_partytury_cicha_noc():
+    import pdf_nuty
+    m = common.parse_md(os.path.join(common.DB, "koledy", "cicha-noc.md"))["music"]
+    items, h = pdf_nuty.score(m, 56, 0, 682, 5.5, 5, 18, 12)
+    kinds = [e[0] for e in items]
+    assert kinds.count("head") == 47 * 3 + 23                    # wszystkie nuty S/A/T + bas
+    assert kinds.count("glyph") == 5 * 2                         # klucz G i F w każdym z 5 systemów
+    assert [e[6] for e in items if e[0] == "text" and e[4] == "semi" and e[6] not in ("S A", "T B")][:3] == ["C", "d", "G7"]
+    assert sum(1 for e in items if e[0] == "lyric") == 39        # sylaby 1. zwrotki
+    assert 0 < h < 1000

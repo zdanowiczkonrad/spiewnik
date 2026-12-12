@@ -48,6 +48,17 @@ By Komunii stał się cud.
 
 (Parser akceptuje też opcjonalne `- **Źródło:**`, ale nie jest ono drukowane w PDF.)
 
+**Nuty (opcjonalnie).** Pod blokiem z tekstem może być drugi blok ` ```abc ` (podzbiór ABC:
+nagłówki `X M L Q K V`, nuty z `,`/`'`, znaki `^ _ =`, długości, pauzy `z`, kreski, ligatury `-`,
+akordy `"C"` w notacji polskiej, głosy `[V:S]`, tekst `w:` — kilka linii `w:` = kolejne zwrotki,
+jedna linia nut głosu z tekstem = jedna linia tekstu zwrotki; wysokości zapisuje się tak, jak brzmią)
+oraz pole `- **Tempo:** 50` (uderzeń/min; w 6/8 uderzenie = ćwierćnuta z kropką). `%%opracowanie przykładowe`
+w nagłówku ABC oznacza opracowanie głosów nieautorskie (dopisek na stronie i w PDF). Parser:
+[`zrodla/nuty.py`](zrodla/nuty.py) → model nut w `window.SONGS[i].music` i w `pdf_nuty.py`.
+Wzór: [`Baza_piesni/koledy/cicha-noc.md`](Baza_piesni/koledy/cicha-noc.md). Na stronie, gdy zwrotka 1
+ma chwyty, a kolejne zwrotki (o tej samej liczbie linii) nie, chwyty są dopisywane nad nimi sylaba po
+sylabie (z `w:` nut albo z polskiej sylabizacji) — jaśniejszym kolorem.
+
 ### Notacja chwytów (polska)
 
 Wielka litera = akord **durowy**, mała litera = **molowy**, `h` = H-moll.
@@ -72,6 +83,7 @@ python3 pdf.py             # śpiewnik wyjazdowy + porządek nabożeństw
 | `zrodla/pdf.py` | `Baza_piesni/*.md`, `plan_data.py`, fonty | `Śpiewnik wyjazd – Boże Ciało 2026.pdf` (z chwytami + plan liturgii) |
 | `zrodla/pdf_plain.py` | `Baza_piesni/*.md`, `plan_data.py`, fonty | `Śpiewnik wyjazd … (bez chwytów).pdf` |
 | `zrodla/pdf_lud.py` | `Baza_piesni/*.md`, `plan_data.py`, fonty | `Śpiewnik dla ludu – Boże Ciało 2026.pdf` (2 kolumny, kompaktowy) |
+| `zrodla/pdf_nuty.py` | `Baza_piesni/koledy/*.md` (blok ```` ```abc ````), fonty | `koledy/Śpiewnik kolędy – nuty (SATB).pdf` (pieśń z nutami na stronę A4) |
 
 Flagi `pdf_full.py`: `--a5` (format kieszonkowy A5), `--plain` (same teksty, bez chwytów),
 `--collection NAZWA` (kolekcja z `books.py`; domyślnie `religijne`). Cztery warianty pełnego
@@ -86,6 +98,10 @@ python3 pdf_full.py --collection 18-nadia     # PDF z chwytami → 18-nadii/
 python3 pdf_full.py --collection 18-nadia --plain   # PDF bez chwytów
 python3 site.py                               # zbuduj wszystkie strony (docs/ + docs/<slug>/)
 ```
+
+Kolędy: `python3 pdf_full.py --collection koledy` (+ `--plain`) i `python3 pdf_nuty.py` (nuty SATB
+pieśni z blokiem `abc` → `koledy/`), potem `python3 site.py` — wszystkie PDF-y z `koledy/` trafiają do
+`docs/koledy/pdf/`.
 
 `site.py` bez argumentów buduje stronę dla **każdej** kolekcji (główna → `docs/`, pozostałe →
 `docs/<slug>/`); `--collection NAZWA` ogranicza build do jednej kolekcji.

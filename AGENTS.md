@@ -11,7 +11,11 @@ nie widać wprost z kodu.
   Nową logikę dziel tutaj — nie kopiuj między generatorami.
 - `zrodla/plan_data.py` — dane: `EVENT` (nazwa wydarzenia → okładki/nagłówki/nazwy plików;
   zmiana w jednym miejscu), `SELECTED`, `PLAN`.
-- `zrodla/pdf*.py` — tylko warstwa układu (okładka, rysowanie pieśni, paginacja).
+- `zrodla/nuty.py` — parser podzbioru ABC (drugi blok ```` ```abc ```` w pliku pieśni) → model nut
+  (JSON dla strony i PDF; jeden model dla Pythona i JS). NIE nazywaj modułu `abc.py` — przesłania stdlib.
+  `parse_md` zwraca też `abc`, `tempo`, `music`; pierwszy blok bez zmian.
+- `zrodla/pdf*.py` — tylko warstwa układu (okładka, rysowanie pieśni, paginacja). `pdf_nuty.py` rysuje
+  partyturę (port `score()`/`drawNote()` z prototypu web; klucze/znaki = ścieżki SVG przez fpdf2).
 - `tests/` — `pytest`; uruchom po każdej zmianie logiki lub bazy.
 - Ścieżki wylicza się z `__file__` (bez zaszytych absolutnych) — kod działa po sklonowaniu.
 
