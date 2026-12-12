@@ -7,20 +7,26 @@ Buduje samodzielny katalog `docs/` z bazy `Baza_piesni/*.md`:
 - pdf/ (kopie wygenerowanych śpiewników do pobrania).
 Linki są względne — działa pod dowolną ścieżką (np. zdanowicz.dev/spiewnik/)."""
 import os, re, sys, json, glob, html, shutil
-from common import ROOT, FONTS, fold, fmt_key, chord_run, is_section_label, BUILD_VERSION, load_chords
+from common import ROOT, FONTS, fold, fmt_key, chord_run, is_section_label, BUILD_VERSION, load_chords, verse_chords
 from books import BOOKS, DEFAULT_BOOK, get_book, load_book, site_dir, rel_url, has_songs
 
 WEB  = os.path.join(ROOT, "web")
 DOCS = os.path.join(ROOT, "docs")
 
+# Adres serwera sesji (apps-platform na Mini). Pusty = przycisk „Razem” ukryty; nadpisuje zmienna SESJA_URL.
+SESJA_URL = os.environ.get("SESJA_URL", "https://sesja.zdanowicz.dev")
+
 SITE_FONTS = ["PlayfairDisplay-Bold.ttf", "InstrumentSans-Regular.ttf",
               "InstrumentSans-SemiBold.ttf", "Cousine-Regular.ttf", "Cousine-Bold.ttf"]
 
-def render_body_html(body):
+def render_body_html(body, gen=()):
     """Linie pieśni → <div class="ln">; chwyty (końcowy ciąg tokenów) w <span class="ch">,
-    linie samych chwytów / „Capo" oznaczone .chordline (ukrywane w trybie bez chwytów)."""
+    linie samych chwytów / „Capo" oznaczone .chordline (ukrywane w trybie bez chwytów).
+    `gen` = indeksy linii chwytów dopisanych nad kolejnymi zwrotkami (common.verse_chords) —
+    ich chwyty dostają klasę „ch gen" (jaśniejsze), reszta struktury bez zmian."""
     out = []
-    for raw in body.split("\n"):
+    for li, raw in enumerate(body.split("\n")):
+        chcls = "ch gen" if li in gen else "ch"
         if raw.strip() == "":
             out.append('<div class="ln blank"></div>'); continue
         capo = bool(re.match(r"(?i)^\s*capo\b", raw))
@@ -32,7 +38,7 @@ def render_body_html(body):
         parts = []
         for i, t in enumerate(toks):
             esc = html.escape(t)
-            parts.append('<span class="ch">' + esc + '</span>' if (i in run and not capo) else esc)
+            parts.append('<span class="%s">' % chcls + esc + '</span>' if (i in run and not capo) else esc)
         out.append('<div class="ln%s">%s</div>' % (" chordline" if chordonly else "", "".join(parts)))
     return "".join(out)
 
@@ -43,21 +49,25 @@ def build_songs(book):
     songs.sort(key=lambda s: fold(s["title"]))
     data = []
     for i, s in enumerate(songs, 1):
-        data.append({
+        lines, gen = verse_chords(s["body"], s["music"])   # chwyty nad zwrotkami bez chwytów
+        d = {
             "nr": i,
             "title": s["title"],
             "section": s["section"],
             "keyfmt": fmt_key(s["key"]),
             "q": fold(s["title"]),
-            "html": render_body_html(s["body"]),
-        })
+            "html": render_body_html("\n".join(lines), gen),
+        }
+        if s["music"]:                                      # nuty (model z bloku ```abc)
+            d["music"] = s["music"]
+        data.append(d)
     return data
 
 def copy_assets(book):
     site = site_dir(book)
     os.makedirs(os.path.join(site, "fonts"), exist_ok=True)
     os.makedirs(os.path.join(site, "pdf"), exist_ok=True)
-    for f in ("style.css", "app.js"):
+    for f in ("style.css", "nuty.js", "app.js", "sesja.css", "sesja.js"):
         shutil.copy2(os.path.join(WEB, f), os.path.join(site, f))
     for f in SITE_FONTS:
         shutil.copy2(os.path.join(FONTS, f), os.path.join(site, "fonts", f))
@@ -91,7 +101,9 @@ PAGE = """<!doctype html>
 <meta name="theme-color" content="#ffffff">
 <meta name="description" content="Śpiewnik z chwytami — wyszukaj pieśń lub wybierz po numerze.">
 <title>__TITLE__</title>
+<meta name="sesja-url" content="__SESJA_URL__">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="sesja.css">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -130,7 +142,9 @@ __DOWNLOADS__
   <article id="chordsbody" class="chordsbody"></article>
 </div>
 <script>window.SONGS=__DATA__;window.CHORDS=__CHORDS__;window.CHORD_SHAPES=__SHAPES__;</script>
+<script src="nuty.js"></script>
 <script src="app.js"></script>
+<script src="sesja.js"></script>
 </body>
 </html>
 """
@@ -147,6 +161,7 @@ def build_site(name, book):
             .replace("__BOOKNAV__", booknav_html(name))
             .replace("__DOWNLOADS__", downloads_html(pdf_names))
             .replace("__VERSION__", ver)
+            .replace("__SESJA_URL__", html.escape(SESJA_URL))
             .replace("__CHORDS__", json.dumps(cdata.get("voicings", {}), ensure_ascii=False, separators=(",", ":")))
             .replace("__SHAPES__", json.dumps(cdata.get("chords", {}), ensure_ascii=False, separators=(",", ":")))
             .replace("__DATA__", json.dumps(songs, ensure_ascii=False, separators=(",", ":"))))

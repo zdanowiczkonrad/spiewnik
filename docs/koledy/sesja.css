@@ -1,0 +1,121 @@
+/* Śpiewnik — wspólne granie (web/sesja.js). Wygląd wg projektu Sesja-host / Sesja-uczestnik. */
+:root{--sj-acc:#0f6e56;--sj-bg:#f6f6f4;--sj-line:#e6e6e6;--sj-gry:#555}
+html.sj-blokada{overflow:hidden}
+
+/* ---------- przycisk „Razem” ---------- */
+.sj-razem{font:inherit;font-size:14px;padding:7px 14px;border:1.5px solid var(--sj-acc);border-radius:999px;
+  background:#fff;color:var(--sj-acc);cursor:pointer;white-space:nowrap;font-weight:600}
+.sj-razem:active{background:#e7f3ee}
+.sj-razem-song{font-size:15px;padding:8px 12px;border-width:1px;border-radius:10px}
+.toprow .sj-razem{margin-left:auto;margin-right:6px}
+.sj-razem-plywa{position:fixed;right:14px;bottom:14px;z-index:40;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+body.sj-host .sj-razem,body.sj-uczestnik .sj-razem{display:none}
+
+/* ---------- wspólne elementy ---------- */
+.sj-ib{font:inherit;font-size:14px;padding:9px 12px;min-height:40px;border:1px solid #e0e0e0;border-radius:10px;
+  background:#fff;color:#111;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.sj-ib:active{background:#f0f0f0}
+.sj-ib-mala{min-height:32px;padding:4px 10px;font-size:13px}
+.sj-ib:disabled,.sj-glowny:disabled{opacity:.5;cursor:default}
+.sj-chip{font:inherit;font-size:13px;padding:8px 13px;min-height:36px;border:1px solid #e0e0e0;border-radius:999px;
+  background:#fff;color:var(--sj-gry);cursor:pointer;font-variant-numeric:tabular-nums}
+.sj-chip.sel{background:#111;color:#fff;border-color:#111}
+.sj-wiersz{display:flex;align-items:center;gap:8px}
+.sj-miedzy{justify-content:space-between}
+.sj-chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
+.sj-flex{flex:1}
+.sj-szary{color:var(--sj-gry)}
+.sj-mala{font-size:12px;color:var(--sj-gry)}
+.sj-etykieta{font-size:12px;color:var(--sj-gry);text-transform:uppercase;letter-spacing:.06em}
+.sj-kropka{display:inline-block;width:8px;height:8px;border-radius:50%;background:#d9a400;flex:none}
+.sj-kropka.on{background:#3ddc97}
+
+/* ---------- panel prowadzącego ---------- */
+.sj-panel{position:fixed;inset:0;z-index:60;background:var(--sj-bg);color:#111;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  font-family:Instrument,system-ui,-apple-system,sans-serif}
+.sj-panel[hidden],.sj-panel [hidden]{display:none!important}
+.sj-panel-w{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding-bottom:24px}
+.sj-top{position:sticky;top:0;z-index:1;background:#fff;display:flex;align-items:center;justify-content:space-between;
+  padding:8px 12px;border-bottom:1px solid var(--sj-line)}
+.sj-top h1{margin:0;font-family:Playfair,serif;font-size:20px}
+.sj-karta{margin:0 12px;background:#fff;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.sj-kod{flex-direction:row;gap:14px;align-items:center}
+.sj-qr{flex:none;width:112px;height:112px}
+.sj-qr svg{width:100%;height:100%;display:block;border-radius:6px}
+.sj-kod-txt{display:flex;flex-direction:column;gap:2px;min-width:0;align-items:flex-start}
+.sj-kod-nr{font-family:Cousine,monospace;font-size:30px;font-weight:700;letter-spacing:.12em}
+.sj-link{font-size:12px;color:var(--sj-gry);word-break:break-all}
+.sj-kod-txt .sj-ib{margin-top:6px}
+.sj-tytul{font-family:Playfair,serif;font-size:22px;font-weight:700}
+.sj-postep{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--sj-gry)}
+.sj-pasek-w{flex:1;height:4px;background:var(--sj-line);border-radius:2px;position:relative;overflow:hidden}
+.sj-pasek{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--sj-acc);border-radius:2px}
+.sj-takt{font-variant-numeric:tabular-nums;min-width:5.5em;text-align:right}
+.sj-graj{width:58px;height:58px;border-radius:50%;border:0;background:#111;color:#fff;display:flex;align-items:center;
+  justify-content:center;cursor:pointer}
+.sj-graj svg{width:22px;height:22px}
+.sj-check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sj-gry)}
+.sj-check input{width:18px;height:18px;accent-color:#111}
+.sj-lista{display:flex;flex-direction:column}
+.sj-osoba{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eee}
+.sj-osoba:last-child{border-bottom:0}
+.sj-osoba.off{opacity:.5}
+.sj-awatar{width:30px;height:30px;border-radius:50%;background:#f1f1f1;display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:600;flex:none}
+.sj-osoba-t{flex:1;min-width:0}
+.sj-imie{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sj-lat{font-size:12px;font-variant-numeric:tabular-nums}
+.sj-lat.dobra{color:var(--sj-acc)}.sj-lat.srednia{color:#a86b00}.sj-lat.slaba{color:#8a4b00;font-weight:600}
+.sj-pusto{font-size:13px;padding:6px 0 8px}
+.sj-kolejka{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.sj-kol-tytul{font:inherit;font-size:14px;background:none;border:0;padding:4px 0;text-align:left;cursor:pointer;color:#111}
+.sj-x{font:inherit;font-size:18px;background:none;border:0;color:var(--sj-gry);cursor:pointer;padding:0 6px}
+.sj-dodaj{font:inherit;font-size:14px;background:none;border:0;padding:4px 0;text-align:left;color:var(--sj-gry);cursor:pointer}
+
+/* pigułka, gdy panel schowany */
+.sj-pill{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:45;display:flex;align-items:center;gap:8px;
+  font:inherit;font-size:13px;padding:10px 16px;border:0;border-radius:999px;background:#111;color:#fff;cursor:pointer;
+  box-shadow:0 3px 14px rgba(0,0,0,.25);white-space:nowrap}
+
+/* ---------- wybór utworu, arkusz startowy ---------- */
+.sj-wybor{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center}
+.sj-wybor-w{background:#fff;width:100%;max-width:520px;max-height:88vh;border-radius:16px 16px 0 0;padding:14px 16px 20px;
+  display:flex;flex-direction:column;gap:10px;font-family:Instrument,system-ui,sans-serif;color:#111}
+.sj-wybor-w h2{margin:0;font-family:Playfair,serif;font-size:20px}
+.sj-wybor-w p{margin:0;font-size:14px;line-height:1.4}
+.sj-input{font:inherit;font-size:17px;padding:11px 13px;border:1.5px solid #111;border-radius:12px;width:100%;box-sizing:border-box}
+.sj-input:focus{outline:none;box-shadow:0 0 0 3px rgba(0,0,0,.08)}
+.sj-input-kod{font-family:Cousine,monospace;font-size:26px;letter-spacing:.3em;text-align:center}
+.sj-sekcja{display:flex;flex-direction:column;gap:8px;padding-top:6px}
+.sj-glowny{font:inherit;font-size:16px;font-weight:600;padding:12px;border:0;border-radius:12px;background:#111;color:#fff;cursor:pointer}
+.sj-szeroki{width:100%}
+.sj-blad{color:#8a4b00;font-size:14px;min-height:1em}
+.sj-wybor-lista{overflow-y:auto;display:flex;flex-direction:column}
+.sj-wybor-poz{font:inherit;font-size:16px;display:flex;gap:10px;align-items:baseline;text-align:left;padding:11px 2px;
+  border:0;border-bottom:1px solid var(--sj-line);background:none;cursor:pointer;color:#111}
+.sj-nr{min-width:26px;font-size:12px;color:#aaa;font-variant-numeric:tabular-nums}
+.sj-nuty{margin-left:auto;color:var(--sj-acc)}
+
+/* ---------- pasek uczestnika (u góry) ---------- */
+.sj-pasek-ucz{position:fixed;left:0;right:0;top:0;z-index:30;background:#111;color:#fff;padding:10px 16px 10px;
+  display:flex;flex-direction:column;gap:3px;font-family:Instrument,system-ui,sans-serif}
+.sj-pu-status{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sj-pu-tytul{font-family:Playfair,serif;font-size:20px;font-weight:700;line-height:1.2}
+.sj-pu-info{font-size:13px;color:#cfcfcf;font-variant-numeric:tabular-nums}
+.sj-pu-lock{font-size:12px;color:#aaa;display:flex;align-items:center;gap:4px}
+.sj-pu-btn{font:inherit;font-size:13px;padding:5px 10px;border:1px solid #444;border-radius:8px;background:#1d1d1d;color:#fff;cursor:pointer}
+.sj-pu-btn[hidden]{display:none}
+body.sj-uczestnik{padding-top:var(--sj-pasek,110px)}
+body.sj-uczestnik header.top{top:var(--sj-pasek,110px)}
+body.sj-uczestnik .songview{top:var(--sj-pasek,110px)}
+
+/* ---------- odliczanie ---------- */
+.sj-odliczanie{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.sj-odl-cyfra{width:132px;height:132px;border-radius:50%;background:rgba(17,17,17,.88);color:#fff;font-family:Playfair,serif;
+  font-size:72px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.sj-odl-cyfra:empty{opacity:0}
+.sj-odl-cyfra.puls{animation:sj-puls .25s ease-out}
+@keyframes sj-puls{from{transform:scale(1.18)}to{transform:scale(1)}}
+
+.sj-tost{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:90;background:#111;color:#fff;padding:10px 16px;
+  border-radius:10px;font-size:14px;font-family:Instrument,system-ui,sans-serif;max-width:90vw}

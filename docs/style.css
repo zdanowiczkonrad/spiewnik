@@ -133,3 +133,60 @@ svg.cd .cdfr{fill:var(--gry);font-size:7px;font-family:Instrument,sans-serif}
   header.top h1{font-size:30px}
   .song h2{font-size:30px}
 }
+
+/* ---------- chwyty dopisane nad kolejnymi zwrotkami (site.py: „ch gen”) — jaśniejsze, kontrast ≥ 4,5:1 ---------- */
+.ch.gen{color:#6e6e6e}
+
+/* ---------- nuty: zakładki, głosy, odtwarzacz (pieśni z modelem `music`) ---------- */
+:root{--acc:#0f6e56;--acc-bg:#e7f3ee}
+.songbar{z-index:3}
+.songsub{position:sticky;top:var(--barh,57px);z-index:3;background:var(--bg);border-bottom:1px solid var(--hair);
+  display:flex;flex-direction:column;gap:6px;padding:8px 12px 6px}
+.songsub[hidden]{display:none}
+.segs{display:flex;gap:4px;padding:4px;background:#f1f1f1;border-radius:12px;max-width:var(--maxw);width:100%;margin:0 auto}
+.seg{flex:1;font:inherit;font-size:14px;font-weight:600;padding:9px;min-height:40px;border:0;border-radius:9px;
+  background:transparent;color:#555;cursor:pointer}
+.seg.sel{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.vchips{display:flex;gap:6px;overflow-x:auto;max-width:var(--maxw);width:100%;margin:0 auto;-webkit-overflow-scrolling:touch}
+.vchips[hidden]{display:none}
+.vchips::-webkit-scrollbar{display:none}
+.vchips .chip{min-height:34px;padding:6px 13px}
+.pstat{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#555;max-width:var(--maxw);width:100%;
+  margin:0 auto;padding:0 4px;font-variant-numeric:tabular-nums}
+.songview.has-music .song{padding-bottom:calc(60vh + 140px)}   /* ostatnie linie mogą dojechać do góry */
+.songview [hidden]{display:none !important}
+
+/* tekst: bieżąca linia (zwrotka i linia z music.lines) */
+.body .ln{border-radius:6px;transition:background-color .5s}
+.body .ln.cur{background:var(--acc-bg);box-shadow:-6px 0 0 var(--acc-bg),6px 0 0 var(--acc-bg)}
+.body .ln.cur .ch{color:var(--acc)}
+
+/* nuty (SVG, nuty.js) */
+.songgrid .nuty{flex:1;min-width:0}
+.nuty .sample{margin:-6px 0 8px;font-size:12px;color:var(--gry);font-style:italic}
+.nuty .sys{margin:0 0 10px}
+.nuty svg.score{display:block;overflow:visible;color:var(--ink);fill:currentColor}
+.nuty svg.score text{font-family:Instrument,system-ui,sans-serif}
+.nuty svg.score text.ch{fill:var(--ink);font-weight:600;cursor:help}
+.nuty svg.score text.ts{font-family:Playfair,serif;font-weight:700}
+.nuty svg.score text.c8{font-family:Instrument,sans-serif}
+.nuty svg.score .nt.on{color:var(--acc);fill:var(--acc)}
+.nuty svg.score text.ly.on{fill:var(--acc);font-weight:600}
+
+/* odtwarzacz na dole ekranu */
+.player{position:fixed;left:0;right:0;bottom:0;z-index:12;background:var(--bg);border-top:1px solid var(--hair);
+  padding:10px 16px calc(12px + env(safe-area-inset-bottom))}
+.pinner{max-width:var(--maxw);margin:0 auto;display:flex;flex-direction:column;gap:8px}
+.pprog{height:4px;background:var(--hair);border-radius:2px;overflow:hidden}
+.pprogf{height:100%;width:0;background:var(--acc);border-radius:2px}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ptempo{display:flex;flex-direction:column;align-items:center;gap:2px}
+.tgrp{display:inline-flex;border:1px solid var(--hair);border-radius:10px}
+.tgrp .iconbtn{border:0;min-width:40px;min-height:40px;padding:6px 10px}
+.tgrp .tval{min-width:62px;font-size:13px;padding:4px;font-variant-numeric:tabular-nums}
+.tnote{font-size:11px;color:#666}
+.pplay{width:58px;height:58px;border-radius:50%;border:0;background:var(--ink);color:#fff;display:flex;
+  align-items:center;justify-content:center;cursor:pointer;flex:none}
+.player .iconbtn{display:inline-flex;align-items:center;justify-content:center;min-height:42px}
+.pothers{width:100%;font-size:13px !important;color:#555 !important}
+.player button:disabled,.trgroup button:disabled{opacity:.45;cursor:not-allowed}
