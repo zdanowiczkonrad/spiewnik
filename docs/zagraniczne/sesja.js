@@ -61,18 +61,24 @@
     var takt = Math.min(m.bars.length, Math.floor(tv / taktJedn(m)) + 1);
     return { zwrotka: zw, takt: takt, takty: m.bars.length, zwrotki: m.verses || 1, ulamek: Math.min(1, tv / vl) };
   }
+  // pisownia jak transpozycja chwytów w app.js (dur: C Cis D Es …, moll: c cis d dis …)
   var PL = ["C", "Cis", "D", "Es", "E", "F", "Fis", "G", "As", "A", "B", "H"];
+  var PLM = ["c", "cis", "d", "dis", "e", "f", "fis", "g", "gis", "a", "b", "h"];
   var PC = { C: 0, Cis: 1, Des: 1, D: 2, Dis: 3, Es: 3, E: 4, F: 5, Fis: 6, Ges: 6, G: 7, Gis: 8, As: 8, A: 9, Ais: 10, B: 10, H: 11 };
   function tonacja(nr, tr) {
-    var m = muzyka(nr), name = m && m.key && m.key.name;
+    var m = muzyka(nr), name = m && m.key && m.key.name, p = piesn(nr);
+    if (!name && p && p.keyfmt) {                       // pieśń bez nut: tonacja z metryczki („a-moll”, „D-dur”)
+      var km = /([A-Ha-h](?:is|es|s)?)-(dur|moll)/.exec(p.keyfmt);
+      if (km) name = km[1];
+    }
     if (!name) return (tr > 0 ? "+" : "") + tr;
     var mm = /^([A-Ha-h](?:is|es|s)?)(.*)$/.exec(name);
     if (!mm) return name;
     var root = mm[1], moll = root[0] !== root[0].toUpperCase();
     var k = root[0].toUpperCase() + root.slice(1).toLowerCase();
     if (PC[k] == null) return name;
-    var n = PL[((PC[k] + tr) % 12 + 12) % 12];
-    return moll ? n.toLowerCase() : n;
+    var i = ((PC[k] + tr) % 12 + 12) % 12;
+    return moll ? PLM[i] : PL[i];
   }
 
   // ---------- zegar serwera (NTP: najkrótszy pomiar z kilku) ----------
@@ -520,6 +526,13 @@
       document.body.appendChild(pill);
     }
     rysujPanel();
+    ustawPill();
+  }
+  // pigułka nad odtwarzaczem strony (gdy pieśń z nutami ma odtwarzacz przy dolnej krawędzi), nie na nim
+  function ustawPill() {
+    if (!pill) return;
+    var pl = document.querySelector("#songview:not([hidden]) .player:not([hidden])");
+    pill.style.bottom = pl && pl.offsetHeight ? (pl.offsetHeight + 10) + "px" : "";
   }
   function karta(tytul) {
     var k = el("section", "sj-karta");
@@ -638,7 +651,9 @@
     var gra = !!startTimer || !!s.playing;
     P.graj.textContent = ""; P.graj.appendChild(svgIcon(gra ? IKONY.pause : IKONY.play));
     P.graj.setAttribute("aria-label", gra ? "Pauza dla wszystkich" : "Graj dla wszystkich");
-    P.tempo.textContent = (m && m.beat === 3 ? "♩. " : "♩ ") + Math.round(s.tempo || (m && m.tempo) || 0);
+    P.tempo.textContent = (m && m.beat === 3 ? "♩. " : "♩ ") + (m ? Math.round(s.tempo || m.tempo || 0) : "–");
+    P.tempo.disabled = !m;                               // pieśń bez nut: nie ma czego odtwarzać w tempie
+    if (!m) P.tempoW.hidden = true;
     P.zwrotki.textContent = "";
     var nz = m ? (m.verses || 1) : 0, poz = s.nr ? pozycja(s.nr, s.t || 0, s.verse) : null, biezZw = poz ? poz.zwrotka : (s.verse || 1);
     for (var i = 1; i <= nz; i++) (function (i) {
@@ -922,8 +937,9 @@
     if (!S || typeof S.state !== "function") return false;
     wstawPrzyciski();
     if (typeof S.on === "function") {
-      S.on("state", function () { if (host) naZmianeHost(); else if (ucz) rysujPasek(); });
-      S.on("view", function () { ustawWyciszenie(); if (ucz) wyslijWidok(); });
+      S.on("state", function () { if (host) { naZmianeHost(); ustawPill(); } else if (ucz) rysujPasek(); });
+      S.on("view", function () { ustawWyciszenie(); ustawPill(); if (ucz) wyslijWidok(); });
+      window.addEventListener("resize", ustawPill);
       zdarzenieWidoku = typeof S.view === "function";
     }
     window.addEventListener("hashchange", czytajHash);

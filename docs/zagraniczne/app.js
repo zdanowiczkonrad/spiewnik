@@ -471,6 +471,8 @@
     cursor(true);
   }
   function measureBar() { songview.style.setProperty("--barh", songbar.offsetHeight + "px"); }
+  // pasek narzędzi zmienia wysokość (np. po włączeniu chwytów pojawia się transpozycja i A± spada do 2. rzędu)
+  if (window.ResizeObserver) new ResizeObserver(function () { if (M && !songview.hidden) measureBar(); }).observe(songbar);
 
   function applyTab() {
     var nuty = nutyTab(), body = $("#body"), nb = $("#nuty");
