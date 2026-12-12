@@ -190,6 +190,7 @@ def verse_chords(body, music=None):
     """Chwyty nad zwrotkami bez chwytów (dopisywane na stronie). Gdy zwrotka 1 ma linie chwytów nad
     tekstem, a kolejne zwrotki chwytów nie mają (i mają tyle samo linii), dopisuje nad nimi linie
     chwytów: pozycja chwytu w zwrotce 1 → indeks sylaby w linii → ta sama sylaba w linii zwrotki n.
+    Tylko zwrotki o tym samym metrum co zwrotka 1 (każda linia: liczba sylab ±1), pozostałe bez chwytów.
     Sylaby z `w:` modelu nut (gdy pasują do tekstu), inaczej `sylaby()`. Refreny („Ref.") pomija.
     Zwraca (lines, gen): linie ciała pieśni z dopisanymi chwytami i zbiór indeksów linii dopisanych."""
     lines=body.split("\n")
@@ -234,8 +235,13 @@ def verse_chords(body, music=None):
             if sp: return sp, True
         return sylaby(text), False
     v1=vnum(lines[first[0][1]], 0)
+    def same_meter(pairs):
+        """Zwrotka n śpiewa się na melodię zwrotki 1: linia po linii tyle samo sylab (±1).
+        Inaczej (wolny tekst, np. pieśni religijne) chwyty wyszłyby mechanicznie — zwrotka zostaje bez nich."""
+        return all(abs(len(sylaby(lines[a]))-len(sylaby(lines[b])))<=1 for (_,a),(_,b) in zip(first, pairs))
     insert={}                                               # indeks linii tekstu → nowa linia chwytów
     for k,pairs in enumerate(targets, 1):
+        if not same_meter(pairs): continue
         vn=vnum(lines[pairs[0][1]], k)
         for li,((csrc,tsrc),(_,tdst)) in enumerate(zip(first, pairs)):
             if csrc is None: continue

@@ -87,3 +87,23 @@ def test_html_dopisanych_chwytow_ma_klase_gen():
     # zwrotka 1: zwykłe chwyty, ta sama struktura co wcześniej
     assert site.render_body_html(s["body"]).count('<span class="ch">') == html.count('<span class="ch">')
     assert site.render_body_html(s["body"]) == site.render_body_html(s["body"], set())
+
+
+def test_zwrotka_o_innym_metrum_zostaje_bez_chwytow():
+    # wolny tekst: zwrotka 2 ma linie o wiele dłuższe niż zwrotka 1 → bez chwytów; zwrotka 3 (±1 sylaba) dostaje
+    body = (" C          G\n1. Panie, przyjdź do nas,\n a         F\nzostań z nami dziś.\n\n"
+            "2. Ty, który przez wszystkie wieki prowadzisz swój lud,\nkażdego dnia, w każdej godzinie, bądź przy nas.\n\n"
+            "3. Duchu, zstąp na nas,\nzostań z nami dziś.")
+    lines, gen = verse_chords(body)
+    assert [lines[i + 1] for i in sorted(gen)] == ["3. Duchu, zstąp na nas,", "zostań z nami dziś."]
+    # jedna sylaba różnicy w linii to jeszcze to samo metrum
+    lines, gen = verse_chords(" C   G\n1. Raz dwa trzy\n\n2. Raz dwa trzy sto")
+    assert [lines[i + 1] for i in gen] == ["2. Raz dwa trzy sto"]
+    lines, gen = verse_chords(" C   G\n1. Raz dwa trzy\n\n2. Raz dwa trzy sto pięć")
+    assert gen == set()
+
+
+def test_piesn_religijna_wolny_tekst_bez_dopisanych_chwytow():
+    path = os.path.join(common.DB, "religijne", "dzieki-ci-panie-za-cialo-twe-i-krew.md")
+    s = common.parse_md(path)
+    assert verse_chords(s["body"], s["music"])[1] == set()
