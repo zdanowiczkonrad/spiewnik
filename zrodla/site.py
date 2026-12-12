@@ -14,7 +14,7 @@ WEB  = os.path.join(ROOT, "web")
 DOCS = os.path.join(ROOT, "docs")
 
 # Adres serwera sesji (apps-platform na Mini). Pusty = przycisk „Razem” ukryty; nadpisuje zmienna SESJA_URL.
-SESJA_URL = os.environ.get("SESJA_URL", "https://sesja.zdanowicz.dev")
+SESJA_URL = os.environ.get("SESJA_URL", "https://spiewnik-api.zdanowicz.dev")
 
 SITE_FONTS = ["PlayfairDisplay-Bold.ttf", "InstrumentSans-Regular.ttf",
               "InstrumentSans-SemiBold.ttf", "Cousine-Regular.ttf", "Cousine-Bold.ttf"]
