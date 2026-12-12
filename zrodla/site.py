@@ -57,7 +57,7 @@ def copy_assets(book):
     site = site_dir(book)
     os.makedirs(os.path.join(site, "fonts"), exist_ok=True)
     os.makedirs(os.path.join(site, "pdf"), exist_ok=True)
-    for f in ("style.css", "app.js"):
+    for f in ("style.css", "nuty.js", "app.js"):
         shutil.copy2(os.path.join(WEB, f), os.path.join(site, f))
     for f in SITE_FONTS:
         shutil.copy2(os.path.join(FONTS, f), os.path.join(site, "fonts", f))
@@ -130,6 +130,7 @@ __DOWNLOADS__
   <article id="chordsbody" class="chordsbody"></article>
 </div>
 <script>window.SONGS=__DATA__;window.CHORDS=__CHORDS__;window.CHORD_SHAPES=__SHAPES__;</script>
+<script src="nuty.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
