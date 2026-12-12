@@ -194,8 +194,21 @@ def parse_md(path):
         return m.group(1).strip() if m else ""
     mb=re.search(r"```[^\n]*\n(.*?)\n```",txt,re.S)
     body=mb.group(1) if mb else ""
+    # opcjonalnie: drugi blok ```abc (nuty) po bloku z tekstem i „- **Tempo:** N" (uderzeń/min)
+    abc=""
+    if mb:
+        ma=re.search(r"```abc[ \t]*\n(.*?)\n```",txt[mb.end():],re.S)
+        abc=ma.group(1) if ma else ""
+    mt=re.search(r"\*\*Tempo:\*\*\s*(\d+)",txt)
+    tempo=int(mt.group(1)) if mt else None
+    music=None
+    if abc:
+        from nuty import parse_abc, ABCError
+        try: music=parse_abc(abc, tempo)
+        except ABCError as e: raise ValueError(f"{path}: nuty ABC: {e}") from e
     return {"title":title,"section":field("Przeznaczenie"),"key":field("Tonacja"),
-            "source":field("Źródło"),"body":body,"path":path,"stub":("⚠️" in txt and not body)}
+            "source":field("Źródło"),"body":body,"path":path,"stub":("⚠️" in txt and not body),
+            "tempo":tempo,"abc":abc,"music":music}
 
 def _md_files(db, recursive=False):
     """Pliki .md kolekcji (z pominięciem _*.md). recursive=True → także podkatalogi

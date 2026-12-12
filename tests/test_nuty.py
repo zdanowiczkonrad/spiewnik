@@ -1,0 +1,156 @@
+# -*- coding: utf-8 -*-
+"""Parser ABC (zrodla/nuty.py) → model nut oraz parse_md z drugim blokiem ```abc."""
+import os, json
+import pytest
+import common
+from nuty import parse_abc, parse_key, ABCError, verse_line_syllables
+
+HDR = "X:1\nM:6/8\nL:1/8\nK:C\n"
+
+
+def notes(m, v=0):
+    return m["voices"][v]["notes"]
+
+
+def test_dlugosci_i_czas():
+    m = parse_abc(HDR + "G3 A G2 | E6 |]")
+    assert [(n["t"], n["dur"], n["bar"]) for n in notes(m)] == [(0, 3, 0), (3, 1, 0), (4, 2, 0), (6, 6, 1)]
+    assert m["unit"] == 8 and m["meter"] == [6, 8]
+    assert len(m["bars"]) == 2
+
+
+def test_ulamki_przechodza_na_mniejsza_jednostke():
+    # /2 przy L:1/8 → jednostka 1/16, wszystko przeliczone
+    m = parse_abc("X:1\nM:2/4\nL:1/8\nK:C\nC/2 D/2 E F3/2 G/ | c4 |]")
+    assert m["unit"] == 16
+    assert [n["dur"] for n in notes(m)] == [1, 1, 2, 3, 1, 8]
+    assert [n["t"] for n in notes(m)] == [0, 1, 2, 4, 7, 8]
+    assert [n["bar"] for n in notes(m)] == [0, 0, 0, 0, 0, 1]
+    assert m["beat"] == 4                     # ćwierćnuta = 4 szesnastki
+
+
+def test_oktawy_i_indeks_diatoniczny():
+    m = parse_abc(HDR + "C, C c c' B, |]")
+    ns = notes(m)
+    assert [n["d"] for n in ns] == [21, 28, 35, 42, 27]
+    assert [n["midi"] for n in ns] == [48, 60, 72, 84, 59]
+    assert ns[1]["d"] == 28 and parse_abc(HDR + "G |]")["voices"][0]["notes"][0]["d"] == 32
+
+
+def test_znaki_z_tonacja_i_w_takcie():
+    # G-dur: F = Fis bez znaku; =F rysuje kasownik i obowiązuje do końca taktu; po kresce wraca Fis
+    m = parse_abc("X:1\nM:4/4\nL:1/4\nK:G\nF =F F ^F | F _B B c |]")
+    ns = notes(m)
+    assert m["key"] == {"name": "G", "fifths": 1}
+    assert [n["midi"] for n in ns] == [66, 65, 65, 66, 66, 70, 70, 72]
+    assert [n["acc"] for n in ns] == [None, "n", None, "#", None, "b", None, None]
+
+
+def test_znaki_przy_kluczu_bemolowe_i_moll():
+    assert parse_key("F") == {"name": "F", "fifths": -1}
+    assert parse_key("Bb") == {"name": "B", "fifths": -2}      # polskie B = Bb
+    assert parse_key("B") == {"name": "H", "fifths": 5}
+    assert parse_key("Dm") == {"name": "d", "fifths": -1}
+    assert parse_key("F#m") == {"name": "fis", "fifths": 3}
+    assert parse_key("Eb major") == {"name": "Es", "fifths": -3}
+    m = parse_abc("X:1\nM:3/4\nL:1/4\nK:Dm\nB A =B |]")
+    assert [n["midi"] for n in notes(m)] == [70, 69, 71]
+    assert [n["acc"] for n in notes(m)] == [None, None, "n"]
+
+
+def test_pauzy():
+    m = parse_abc(HDR + "z3 G3 | z6 |]")
+    ns = notes(m)
+    assert ns[0] == {"t": 0, "dur": 3, "rest": True, "bar": 0}
+    assert ns[2] == {"t": 6, "dur": 6, "rest": True, "bar": 1}
+
+
+def test_ligatury_i_tekst_pomija_kontynuacje():
+    m = parse_abc(HDR + "G3- G3 | A6 |]\nw: Ach ty")
+    ns = notes(m)
+    assert ns[0]["tie"] is True and ns[1]["tie"] is False
+    assert [n["lyr"] for n in ns] == [["Ach"], [""], ["ty"]]
+
+
+def test_ligatura_przez_kreske_niesie_znak():
+    m = parse_abc("X:1\nM:3/4\nL:1/4\nK:C\nA B ^c- | c d e |]")
+    ns = notes(m)
+    assert ns[2]["midi"] == 73 and ns[3]["midi"] == 73 and ns[3]["acc"] is None
+
+
+def test_wiele_zwrotek_i_przedluzenia():
+    abc = HDR + "G3 A G2 | E6 |\nw: Ci-cha noc,_\nw: Ci-cha noc,_\nw: A-b *\n"
+    m = parse_abc(abc)
+    assert m["verses"] == 3
+    assert [n["lyr"] for n in notes(m)] == [["Ci", "Ci", "A"], ["cha", "cha", "b"], ["noc,", "noc,", ""], ["", "", ""]]
+
+
+def test_mapowanie_linii_na_takty():
+    abc = HDR + "G6 | A6 |\nw: a b\nc6 | d6 | e6 |\nw: c d e\nf6 |]\nw: f\n"
+    m = parse_abc(abc)
+    assert m["lines"] == [[0, 1], [2, 4], [5, 5]]
+    assert verse_line_syllables(m, 0, 1) == ["c", "d", "e"]
+
+
+def test_akordy_na_takt_przechodza_dalej():
+    m = parse_abc(HDR + '"C"G6 | G6 | "d"A3 "G7"B3 | c6 |]')
+    assert [b["chord"] for b in m["bars"]] == ["C", "C", "d", "G7"]
+    m = parse_abc(HDR + 'G6 | "H7"B6 |]')
+    assert [b["chord"] for b in m["bars"]] == [None, "H7"]
+
+
+def test_glosy_klucze_i_tekst_tylko_w_glosie_z_w():
+    abc = ('X:1\n%%opracowanie przykładowe\nM:6/8\nL:1/8\nQ:3/8=50\nK:C\n'
+           'V:S name="Sopran" clef=treble\nV:B name="Bas" clef=bass\n'
+           '[V:S] "C"G6 | E6 |]\nw: noc_\n[V:B] C,6 | C,6 |]\n')
+    m = parse_abc(abc)
+    assert [(v["id"], v["name"], v["clef"]) for v in m["voices"]] == [("S", "Sopran", "treble"), ("B", "Bas", "bass")]
+    assert all("lyr" in n for n in m["voices"][0]["notes"])
+    assert all("lyr" not in n for n in m["voices"][1]["notes"])
+    assert m["sample"] is True and m["tempo"] == 50 and m["beat"] == 3
+    assert parse_abc(abc, tempo=66)["tempo"] == 66        # Tempo z .md ma pierwszeństwo
+
+
+def test_kreski_taktowe_rozne():
+    m = parse_abc("X:1\nM:2/4\nL:1/4\nK:C\n|: C D :| E F || G A |]")
+    assert [n["bar"] for n in notes(m)] == [0, 0, 1, 1, 2, 2]
+
+
+def test_bledy_skladni():
+    with pytest.raises(ABCError):
+        parse_abc(HDR + "G3 H3 |]")
+    with pytest.raises(ABCError):
+        parse_abc(HDR + "G6 |]\nw: a b c")
+
+
+def test_cicha_noc_zgodna_z_prototypem():
+    s = common.parse_md(os.path.join(common.DB, "koledy", "cicha-noc.md"))
+    m = s["music"]
+    assert s["tempo"] == 50 and m["tempo"] == 50 and m["sample"] is True
+    assert [v["id"] for v in m["voices"]] == ["S", "A", "T", "B"]
+    assert m["lines"] == [[0, 3], [4, 7], [8, 11], [12, 15], [16, 19], [20, 22]]
+    assert [b["chord"] for b in m["bars"]] == "C C C C d G7 G7 C F F C C F F C C d G7 C C C G7 C".split()
+    S = m["voices"][0]["notes"]
+    assert len(S) == 47 and sum(1 for n in S if n["lyr"][0]) == 39
+    assert [n["lyr"][1] for n in S if n["lyr"][1]][:7] == ["Ci", "cha", "noc,", "świę", "ta", "noc,", "Pa"]
+    json.dumps(m)                                  # serializowalny do window.SONGS
+
+
+def test_parse_md_wstecznie_zgodne(tmp_path):
+    # pierwszy blok bez zmian; drugi blok abc i Tempo opcjonalne
+    p = tmp_path / "x.md"
+    p.write_text("# X\n\n- **Tonacja:** C\n\n```\n C\nLa la\n```\n", encoding="utf-8")
+    s = common.parse_md(str(p))
+    assert s["body"] == " C\nLa la" and s["abc"] == "" and s["music"] is None and s["tempo"] is None
+    p.write_text("# X\n\n- **Tonacja:** C\n- **Tempo:** 72\n\n```\n C\nLa la\n```\n\n```abc\n" + HDR + "C6 |]\n```\n",
+                 encoding="utf-8")
+    s2 = common.parse_md(str(p))
+    assert s2["body"] == s["body"] and s2["key"] == "C" and s2["section"] == s["section"]
+    assert s2["tempo"] == 72 and s2["music"]["tempo"] == 72 and s2["abc"].startswith("X:1")
+
+
+def test_parse_md_zly_abc_podaje_plik(tmp_path):
+    p = tmp_path / "zly.md"
+    p.write_text("# X\n\n```\nLa\n```\n\n```abc\nX:1\nK:C\nC Q\n```\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="zly.md"):
+        common.parse_md(str(p))
