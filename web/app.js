@@ -593,8 +593,10 @@
     (M.lines || []).forEach(function (L, i) { if (bar >= L[0] && bar <= L[1]) line = i; });
     return { verse: verse, tt: tt, bar: bar, line: line };
   }
+  // nazwa tonacji pisana jak transponowane chwyty (C Cis D Es …), tak samo jak w metryczce pieśni;
+  // znaki przy kluczu mogą być enharmoniczne (nuty.js: Cis-dur rysuje się jako Des, 5 bemoli)
   function keyName() {
-    var k = NUTY.keyInfo(M.key, curTr()), n = k.name;
+    var n = transposeChord((M.key && M.key.name) || "", curTr());
     return notationUS() ? tokenToUS(n) : n;
   }
   function musicStatus() {
