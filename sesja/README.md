@@ -72,21 +72,21 @@ limit prób dołączenia na IP trzeba zrobić w reverse proxy (serwer widzi tylk
 2. Uruchamiaj stale (launchd, `~/Library/LaunchAgents/dev.zdanowicz.spiewnik-sesja.plist`):
    `ProgramArguments` = `/usr/local/bin/spiewnik-sesja -addr 127.0.0.1:8090`, `KeepAlive` = true,
    `RunAtLoad` = true; potem `launchctl load …`. Bez `-dev` w produkcji.
-3. Reverse proxy: osobna nazwa (np. `sesja.zdanowicz.dev`) z TLS → `127.0.0.1:8090`. Dla SSE
+3. Reverse proxy: osobna nazwa (np. `spiewnik-api.zdanowicz.dev`) z TLS → `127.0.0.1:8090`. Dla SSE
    **wyłącz buforowanie odpowiedzi** (Caddy: `reverse_proxy 127.0.0.1:8090 { flush_interval -1 }`;
    nginx: `proxy_buffering off; proxy_read_timeout 1h;` — serwer i tak wysyła `X-Accel-Buffering: no`)
    i nie skracaj czasu bezczynności połączeń poniżej ~1 min (ping co 15 s). Włącz HTTP/2 —
    przy HTTP/1.1 przeglądarka trzyma najwyżej 6 połączeń na domenę, a każda otwarta karta z sesją
    zajmuje jedno na stałe. Nie włączaj logowania ciał żądań; logi adresów są bezpieczne (bez tokenów).
-4. W `zrodla/site.py` ustaw `SESJA_URL = "https://sesja.zdanowicz.dev"` (albo buduj z
+4. W `zrodla/site.py` ustaw `SESJA_URL = "https://spiewnik-api.zdanowicz.dev"` (albo buduj z
    `SESJA_URL=… python3 site.py`), przebuduj stronę i opublikuj `docs/`. Dopiero wtedy pojawi się
    przycisk „Razem”.
-5. Sprawdź: `curl https://sesja.zdanowicz.dev/api/zdrowie` → `ok`; na telefonie „Razem” →
+5. Sprawdź: `curl https://spiewnik-api.zdanowicz.dev/api/zdrowie` → `ok`; na telefonie „Razem” →
    „Zacznij nową sesję”, na drugim urządzeniu zeskanuj QR.
 
 ## Produkcja (Mini)
 
 Działa jako aplikacja `sesja` platformy zdanowicz-dev/apps-platform: kontener `sesja-web` (obraz z `sesja/Dockerfile`),
-Caddy `platform/caddy/sites/sesja.caddy`, publicznie `https://sesja.zdanowicz.dev` (trasa `*.zdanowicz.dev` tunelu Cloudflare).
+Caddy `platform/caddy/sites/sesja.caddy`, publicznie `https://spiewnik-api.zdanowicz.dev` (trasa `*.zdanowicz.dev` tunelu Cloudflare).
 Nowa wersja: `~/zdanowicz/apps-platform/scripts/deploy-app.sh sesja <sha> <checkout>/sesja`, potem przeładowanie Caddy
 tylko przy zmianie vhosta. Strona czyta adres z `SESJA_URL` w `zrodla/site.py`.
