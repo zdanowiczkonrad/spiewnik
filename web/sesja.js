@@ -281,21 +281,30 @@
   window.SesjaQR = QR;     // do testów
 
   // ---------- odliczanie (jeden takt) ----------
-  var audio = null;
+  var audio = null, klikGlosnosc = null;
+  function wyciszony() {               // własne wyciszenie uczestnika (przycisk dźwięku w odtwarzaczu)
+    try { var v = typeof S.view === "function" ? S.view() : null; return !!(v && v.muted); } catch (e) { return false; }
+  }
   function dzwiek() {
     try {
-      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      if (!audio) {
+        audio = new (window.AudioContext || window.webkitAudioContext)();
+        klikGlosnosc = audio.createGain(); klikGlosnosc.connect(audio.destination);
+        ustawWyciszenie();
+      }
       if (audio.state === "suspended") audio.resume();
-    } catch (e) { audio = null; }
+    } catch (e) { audio = null; klikGlosnosc = null; }
   }
+  // wyciszenie działa też na kliknięcia już zaplanowane (np. wyciszenie w trakcie odliczania)
+  function ustawWyciszenie() { if (klikGlosnosc) klikGlosnosc.gain.value = wyciszony() ? 0 : 1; }
   function klik(kiedyLokalnie, mocny) {
-    if (!audio || audio.state !== "running") return;
+    if (!audio || audio.state !== "running" || wyciszony()) return;
     var t = audio.currentTime + Math.max(0, (kiedyLokalnie - Date.now()) / 1000);
     var o = audio.createOscillator(), g = audio.createGain();
     o.frequency.value = mocny ? 1500 : 1000;
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.003);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
-    o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + 0.1);
+    o.connect(g); g.connect(klikGlosnosc || audio.destination); o.start(t); o.stop(t + 0.1);
   }
   // uderzenia w takcie i ms na uderzenie dla odliczania
   function odliczanieTaktu(nr, tempo) {
@@ -914,7 +923,7 @@
     wstawPrzyciski();
     if (typeof S.on === "function") {
       S.on("state", function () { if (host) naZmianeHost(); else if (ucz) rysujPasek(); });
-      S.on("view", function () { if (ucz) wyslijWidok(); });
+      S.on("view", function () { ustawWyciszenie(); if (ucz) wyslijWidok(); });
       zdarzenieWidoku = typeof S.view === "function";
     }
     window.addEventListener("hashchange", czytajHash);
