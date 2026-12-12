@@ -64,7 +64,8 @@ type Stan struct {
 	Seq       int64   `json:"seq"`            // nadaje serwer
 }
 
-var sciezkaRe = regexp.MustCompile(`^/[a-z0-9/_-]{0,63}$`)
+// sciezkaRe — ścieżka na tej samej domenie (bez „//”, bez schematu), np. /koledy/.
+var sciezkaRe = regexp.MustCompile(`^/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]*$`)
 
 func (s *Stan) sprawdz(teraz int64) error {
 	switch {
@@ -80,7 +81,7 @@ func (s *Stan) sprawdz(teraz int64) error {
 		return errors.New("state")
 	case math.IsNaN(s.T) || s.T < 0 || s.T > 1e7:
 		return errors.New("t")
-	case s.Path != "" && !sciezkaRe.MatchString(s.Path):
+	case s.Path != "" && (len(s.Path) > 128 || !sciezkaRe.MatchString(s.Path) || strings.Contains(s.Path, "..")):
 		return errors.New("path")
 	}
 	if s.At == 0 {

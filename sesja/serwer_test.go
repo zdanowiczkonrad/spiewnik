@@ -318,6 +318,8 @@ func TestWalidacja(t *testing.T) {
 		`{"nr":1,"state":"paused","tempo":9000}`,
 		`{"nr":1,"state":"paused","t":-5}`,
 		`{"nr":1,"state":"paused","path":"https://zly.example/"}`,
+		`{"nr":1,"state":"paused","path":"//zly.example/"}`,
+		`{"nr":1,"state":"paused","path":"/a/../b"}`,
 		`{"nr":1,"state":"paused","at":` + itoa(teraz+3_600_000) + `}`,
 		`nie json`,
 	}
