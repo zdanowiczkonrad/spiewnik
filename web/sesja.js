@@ -520,6 +520,13 @@
       document.body.appendChild(pill);
     }
     rysujPanel();
+    ustawPill();
+  }
+  // pigułka nad odtwarzaczem strony (gdy pieśń z nutami ma odtwarzacz przy dolnej krawędzi), nie na nim
+  function ustawPill() {
+    if (!pill) return;
+    var pl = document.querySelector("#songview:not([hidden]) .player:not([hidden])");
+    pill.style.bottom = pl && pl.offsetHeight ? (pl.offsetHeight + 10) + "px" : "";
   }
   function karta(tytul) {
     var k = el("section", "sj-karta");
@@ -922,8 +929,9 @@
     if (!S || typeof S.state !== "function") return false;
     wstawPrzyciski();
     if (typeof S.on === "function") {
-      S.on("state", function () { if (host) naZmianeHost(); else if (ucz) rysujPasek(); });
-      S.on("view", function () { ustawWyciszenie(); if (ucz) wyslijWidok(); });
+      S.on("state", function () { if (host) { naZmianeHost(); ustawPill(); } else if (ucz) rysujPasek(); });
+      S.on("view", function () { ustawWyciszenie(); ustawPill(); if (ucz) wyslijWidok(); });
+      window.addEventListener("resize", ustawPill);
       zdarzenieWidoku = typeof S.view === "function";
     }
     window.addEventListener("hashchange", czytajHash);
