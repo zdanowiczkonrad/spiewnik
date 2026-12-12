@@ -33,7 +33,7 @@ open "http://localhost:8000/sesja/dev/?skew=4000#s=KOD"   # uczestnik (skew = sz
 ```
 
 Test end-to-end w headless Chrome (prowadzący + 2 uczestników, pomiar rozjazdu): `sesja/dev/e2e.mjs`
-(instrukcja w nagłówku pliku).
+na atrapie strony, `sesja/dev/e2e-strona.mjs` na prawdziwym `docs/` (instrukcje w nagłówkach plików).
 
 Flagi: `-addr` (domyślnie `127.0.0.1:8090`), `-origins` (po przecinku; domyślnie
 `https://spiewnik.zdanowicz.dev,https://koledy.zdanowicz.dev`), `-dev`, `-max-sesji` (500),
