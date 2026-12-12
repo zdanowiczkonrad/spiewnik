@@ -13,9 +13,8 @@ from books import BOOKS, DEFAULT_BOOK, get_book, load_book, site_dir, rel_url, h
 WEB  = os.path.join(ROOT, "web")
 DOCS = os.path.join(ROOT, "docs")
 
-# Adres serwera wspólnego grania (katalog sesja/, np. "https://sesja.zdanowicz.dev").
-# Pusty = przycisk „Razem” ukryty. Można nadpisać zmienną środowiskową SESJA_URL.
-SESJA_URL = os.environ.get("SESJA_URL", "")
+# Adres serwera sesji (apps-platform na Mini). Pusty = przycisk „Razem” ukryty; nadpisuje zmienna SESJA_URL.
+SESJA_URL = os.environ.get("SESJA_URL", "https://sesja.zdanowicz.dev")
 
 SITE_FONTS = ["PlayfairDisplay-Bold.ttf", "InstrumentSans-Regular.ttf",
               "InstrumentSans-SemiBold.ttf", "Cousine-Regular.ttf", "Cousine-Bold.ttf"]

@@ -83,3 +83,10 @@ limit prób dołączenia na IP trzeba zrobić w reverse proxy (serwer widzi tylk
    przycisk „Razem”.
 5. Sprawdź: `curl https://sesja.zdanowicz.dev/api/zdrowie` → `ok`; na telefonie „Razem” →
    „Zacznij nową sesję”, na drugim urządzeniu zeskanuj QR.
+
+## Produkcja (Mini)
+
+Działa jako aplikacja `sesja` platformy zdanowicz-dev/apps-platform: kontener `sesja-web` (obraz z `sesja/Dockerfile`),
+Caddy `platform/caddy/sites/sesja.caddy`, publicznie `https://sesja.zdanowicz.dev` (trasa `*.zdanowicz.dev` tunelu Cloudflare).
+Nowa wersja: `~/zdanowicz/apps-platform/scripts/deploy-app.sh sesja <sha> <checkout>/sesja`, potem przeładowanie Caddy
+tylko przy zmianie vhosta. Strona czyta adres z `SESJA_URL` w `zrodla/site.py`.
