@@ -13,6 +13,10 @@ from books import BOOKS, DEFAULT_BOOK, get_book, load_book, site_dir, rel_url, h
 WEB  = os.path.join(ROOT, "web")
 DOCS = os.path.join(ROOT, "docs")
 
+# Adres serwera wspólnego grania (katalog sesja/, np. "https://sesja.zdanowicz.dev").
+# Pusty = przycisk „Razem” ukryty. Można nadpisać zmienną środowiskową SESJA_URL.
+SESJA_URL = os.environ.get("SESJA_URL", "")
+
 SITE_FONTS = ["PlayfairDisplay-Bold.ttf", "InstrumentSans-Regular.ttf",
               "InstrumentSans-SemiBold.ttf", "Cousine-Regular.ttf", "Cousine-Bold.ttf"]
 
@@ -57,7 +61,7 @@ def copy_assets(book):
     site = site_dir(book)
     os.makedirs(os.path.join(site, "fonts"), exist_ok=True)
     os.makedirs(os.path.join(site, "pdf"), exist_ok=True)
-    for f in ("style.css", "app.js"):
+    for f in ("style.css", "app.js", "sesja.css", "sesja.js"):
         shutil.copy2(os.path.join(WEB, f), os.path.join(site, f))
     for f in SITE_FONTS:
         shutil.copy2(os.path.join(FONTS, f), os.path.join(site, "fonts", f))
@@ -91,7 +95,9 @@ PAGE = """<!doctype html>
 <meta name="theme-color" content="#ffffff">
 <meta name="description" content="Śpiewnik z chwytami — wyszukaj pieśń lub wybierz po numerze.">
 <title>__TITLE__</title>
+<meta name="sesja-url" content="__SESJA_URL__">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="sesja.css">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -131,6 +137,7 @@ __DOWNLOADS__
 </div>
 <script>window.SONGS=__DATA__;window.CHORDS=__CHORDS__;window.CHORD_SHAPES=__SHAPES__;</script>
 <script src="app.js"></script>
+<script src="sesja.js"></script>
 </body>
 </html>
 """
@@ -147,6 +154,7 @@ def build_site(name, book):
             .replace("__BOOKNAV__", booknav_html(name))
             .replace("__DOWNLOADS__", downloads_html(pdf_names))
             .replace("__VERSION__", ver)
+            .replace("__SESJA_URL__", html.escape(SESJA_URL))
             .replace("__CHORDS__", json.dumps(cdata.get("voicings", {}), ensure_ascii=False, separators=(",", ":")))
             .replace("__SHAPES__", json.dumps(cdata.get("chords", {}), ensure_ascii=False, separators=(",", ":")))
             .replace("__DATA__", json.dumps(songs, ensure_ascii=False, separators=(",", ":"))))
