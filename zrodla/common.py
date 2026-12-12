@@ -139,6 +139,128 @@ def chord_run(toks, ns):
         else: break
     return run
 
+def is_chord_line(raw):
+    """Linia samych chwytów (lub legenda „zwrotka: …", albo „Capo …") — bez tekstu do śpiewania."""
+    if re.match(r"(?i)^\s*capo\b", raw): return True
+    toks=[t for t in re.split(r"(\s+)", raw) if t!=""]
+    ns=[i for i,t in enumerate(toks) if t.strip()]
+    run=chord_run(toks, ns)
+    return bool(ns) and all((i in run) or is_section_label(toks[i]) for i in ns)
+
+# --- sylaby (polska sylabizacja na potrzeby chwytów nad kolejnymi zwrotkami) ---
+_VOWELS=set("aąeęioóuyAĄEĘIOÓUY")
+_DIGRAPH=("sz","cz","rz","ch","dz","dź","dż")
+_WORD=re.compile(r"[^\W\d_]+")
+def sylaby(line):
+    """Polska sylabizacja po samogłoskach (a ą e ę i o ó u y; „i" przed samogłoską nie tworzy sylaby).
+    Zwraca listę (początek, koniec) sylab w linii. Granica: jedna spółgłoska (dwuznak, zmiękczenie
+    „i") idzie do następnej sylaby, w zbitce pierwsza zostaje przy poprzedniej. Wyrazy bez samogłosek
+    (w, z) nie tworzą sylab."""
+    spans=[]
+    for m in _WORD.finditer(line):
+        w=m.group(); o=m.start()
+        nuc=[i for i,c in enumerate(w) if c in _VOWELS and not (c in "iI" and i+1<len(w) and w[i+1] in _VOWELS)]
+        if not nuc: continue
+        starts=[0]
+        for a_,b_ in zip(nuc, nuc[1:]):
+            a=a_+1; region=w[a:b_].lower(); units=[]; j=0
+            while j<len(region):
+                if region[j:j+2] in _DIGRAPH: units.append(region[j:j+2]); j+=2
+                elif region[j]=="i" and units: units[-1]+="i"; j+=1
+                else: units.append(region[j]); j+=1
+            starts.append(a if len(units)<=1 else a+len(units[0]))
+        ends=starts[1:]+[len(w)]
+        spans+=[(o+s,o+e) for s,e in zip(starts,ends)]
+    return spans
+
+def _locate_syllables(text, syls):
+    """Sylaby z modelu nut (w:) → (początek, koniec) w linii tekstu albo None, gdy się nie zgadzają."""
+    spans=[]; pos=0
+    for s in syls:
+        parts=[p for p in (re.sub(r"[^\w]","",p) for p in s.split()) if p]
+        if not parts: continue
+        m=re.compile(r"\s+".join(re.escape(p) for p in parts), re.I).search(text, pos)
+        if not m or _WORD.search(text[pos:m.start()]): return None
+        spans.append((m.start(), m.end())); pos=m.end()
+    if not spans or _WORD.search(text[pos:]): return None
+    return spans
+
+_REFRAIN=re.compile(r"(?i)^\s*(?:ref|refren|refr)\b")
+def verse_chords(body, music=None):
+    """Chwyty nad zwrotkami bez chwytów (dopisywane na stronie). Gdy zwrotka 1 ma linie chwytów nad
+    tekstem, a kolejne zwrotki chwytów nie mają (i mają tyle samo linii), dopisuje nad nimi linie
+    chwytów: pozycja chwytu w zwrotce 1 → indeks sylaby w linii → ta sama sylaba w linii zwrotki n.
+    Sylaby z `w:` modelu nut (gdy pasują do tekstu), inaczej `sylaby()`. Refreny („Ref.") pomija.
+    Zwraca (lines, gen): linie ciała pieśni z dopisanymi chwytami i zbiór indeksów linii dopisanych."""
+    lines=body.split("\n")
+    stanzas=[]; cur=[]
+    for i,l in enumerate(lines):
+        if l.strip()=="":
+            if cur: stanzas.append(cur); cur=[]
+        else: cur.append(i)
+    if cur: stanzas.append(cur)
+    def parse(st):
+        """Zwrotka → (pary (linia chwytów albo None, linia tekstu), czy ma jakiekolwiek chwyty)."""
+        pairs=[]; pend=None; has=False
+        for i in st:
+            if is_chord_line(lines[i]):
+                pend=i; has=True; continue
+            toks=[t for t in re.split(r"(\s+)", lines[i]) if t!=""]
+            if chord_run(toks, [k for k,t in enumerate(toks) if t.strip()]): has=True
+            pairs.append((pend, i)); pend=None
+        return pairs, has
+    def is_ref(st):
+        txt=next((lines[i] for i in st if not is_chord_line(lines[i])), "")
+        return bool(_REFRAIN.match(txt))
+    verses=[st for st in stanzas if not is_ref(st)]             # refreny („Ref.") pomijamy
+    if len(verses)<2: return lines, set()
+    first,_ = parse(verses[0])
+    if not any(c is not None for c,_ in first): return lines, set()
+    targets=[]
+    for st in verses[1:]:
+        pairs, has = parse(st)
+        if has: continue
+        if len(pairs)!=len(first): return lines, set()      # zwrotki o innej liczbie linii → nic nie dopisuj
+        targets.append(pairs)
+    if not targets: return lines, set()
+    from nuty import verse_line_syllables
+    def vnum(text, default):
+        m=re.match(r"^\s*(\d+)\.", text)
+        return int(m.group(1))-1 if m else default
+    def spans_for(text, verse, li):
+        if music:
+            syl=verse_line_syllables(music, verse, li)
+            sp=_locate_syllables(text, syl) if syl else None
+            if sp: return sp, True
+        return sylaby(text), False
+    v1=vnum(lines[first[0][1]], 0)
+    insert={}                                               # indeks linii tekstu → nowa linia chwytów
+    for k,pairs in enumerate(targets, 1):
+        vn=vnum(lines[pairs[0][1]], k)
+        for li,((csrc,tsrc),(_,tdst)) in enumerate(zip(first, pairs)):
+            if csrc is None: continue
+            src, s_ok = spans_for(lines[tsrc], v1, li)
+            dst, d_ok = spans_for(lines[tdst], vn, li)
+            if s_ok!=d_ok:                                  # obie linie tą samą metodą
+                src, dst = sylaby(lines[tsrc]), sylaby(lines[tdst])
+            if not src or not dst: continue
+            out=""
+            for m in re.finditer(r"\S+", lines[csrc]):
+                c=m.start()
+                idx=next((j for j,(a,b) in enumerate(src) if a<=c<b or a>c), len(src)-1)
+                off=c-src[idx][0]
+                a,b=dst[min(idx, len(dst)-1)]
+                col=a+min(off, max(0,b-a-1)) if off>0 else max(0, a+off)
+                if out: col=max(col, len(out)+1)
+                out=out.ljust(col)+m.group()
+            insert[tdst]=out
+    res=[]; gen=set()
+    for i,l in enumerate(lines):
+        if i in insert:
+            gen.add(len(res)); res.append(insert[i])
+        res.append(l)
+    return res, gen
+
 # --- usuwanie chwytów (wersje bez chwytów) — obsługuje markery powtórzeń (/x2, (bis), x4) ---
 _REP=re.compile(r"(?i)^/?\(?(?:x?\d+|\d+x|\d+/\d+|x|bis|ba[- ]?ba|baba)\)?$")
 def strip_chords(body):
