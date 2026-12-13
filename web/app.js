@@ -371,12 +371,15 @@
   document.addEventListener("click", hidePop);
   songview.addEventListener("scroll", hidePop, true);
 
-  // ===== nuty, odtwarzacz i przewijanie (pieśni z modelem `music`, rysowanie w nuty.js) =====
+  // ===== nuty, odtwarzacz i przewijanie (rysowanie nut w nuty.js) =====
+  // Pieśń z modelem `music`: dźwięk, zakładka Nuty, czas w jednostkach nut. Pieśń bez nut: ten sam odtwarzacz
+  // bez dźwięku — autoprzewijanie po liniach tekstu, czas w sylabach (jednostka = sylaba, tempo = sylaby/min).
   var NUTY = window.Nuty;
   var NS = [6, 7, 8, 9, 10, 11, 12];                    // wielkość nut (odstęp linii w px), A−/A+ w zakładce Nuty
   var songbar = songview.querySelector(".songbar");
-  var M = null, VLEN = 0, TOTAL = 0, FLAT = [], LINES = [], remote = false, listeners = [];
-  var P = { playing: false, t0: 0, at: 0, tempo: 0, tab: "tekst", voice: "", lastVerse: -1, cursor: "", follow: "" };
+  var M = null, TX = null, VLEN = 0, TOTAL = 0, FLAT = [], LINES = [], SYS = [], remote = false, listeners = [];
+  var P = { playing: false, t0: 0, at: 0, tempo: 0, tab: "tekst", voice: "", lastVerse: -1, cursor: "", follow: "", manual: 0 };
+  var TEMPO_TEKST = 90;                                 // bez Tempo w metadanych: ~1 sylaba na ćwierćnutę przy ♩ = 90
 
   var sub = document.createElement("div");
   sub.className = "songsub"; sub.hidden = true;
@@ -419,6 +422,9 @@
   songview.appendChild(fsctl);
 
   function nutyTab() { return !!M && P.tab === "nuty"; }
+  function on() { return !!M || !!TX; }                 // odtwarzacz dostępny (nuty albo tekst z sylabami)
+  function defTempo() { var s = byNr[curNr]; return M ? (M.tempo || 60) : ((s && s.tempo) || TEMPO_TEKST); }
+  function nVerses() { return M ? (M.verses || 1) : LINES.length; }
   function noteSize() { var i = parseInt(localStorage.getItem("noteSize") || "2", 10); return (i >= 0 && i < NS.length) ? i : 2; }
   function setNoteSize(i) { localStorage.setItem("noteSize", Math.max(0, Math.min(NS.length - 1, i))); renderScore(); }
   function others() { return localStorage.getItem("othersVoices") === "off" ? "off" : "quiet"; }
@@ -453,19 +459,52 @@
     });
     return groups;
   }
+  // liczba sylab linii tekstu (jak common.sylaby: grupy samogłosek, „i" przed samogłoską nie tworzy sylaby);
+  // bez etykiet sekcji („Ref.:", „2.") i markerów powtórzeń („/x2", „(bis)")
+  var SAMO = "aąeęioóuyAĄEĘIOÓUY";
+  function sylaby(txt) {
+    var n = 0;
+    txt = txt.replace(/^\s*(ref(ren)?|zwrotka|bridge|intro|outro|coda|\d+)\s*[.:)]+/i, "")
+      .replace(/\(?\/?\b(bis|x\d+)\b\)?/gi, "");
+    (txt.match(/\p{L}+/gu) || []).forEach(function (w) {
+      for (var i = 0; i < w.length; i++) {
+        if (SAMO.indexOf(w[i]) < 0) continue;
+        if ((w[i] === "i" || w[i] === "I") && i + 1 < w.length && SAMO.indexOf(w[i + 1]) >= 0) continue;
+        n++;
+      }
+    });
+    return n;
+  }
+  // model zastępczy bez nut: każda linia trwa (sylaby + 1) jednostek — sylaba na uderzenie i oddech na końcu
+  function buildText() {
+    var lines = [], vstart = [], t = 0;
+    LINES.forEach(function (g, v) {
+      vstart.push(t);
+      g.forEach(function (L, j) {
+        var txt = "";
+        L.tx.childNodes.forEach(function (nd) { if (nd.nodeType === 3) txt += nd.data; });   // bez chwytów (span.ch)
+        var n = sylaby(txt);
+        if (n) { lines.push({ v: v, j: j, a: t, b: t + n + 1 }); t += n + 1; }
+      });
+    });
+    return lines.length ? { lines: lines, vstart: vstart, total: t } : null;
+  }
 
   function musicOpen(s, changed) {
-    if (changed) { pausePlay(); P.t0 = 0; }
+    if (changed) { pausePlay(); P.t0 = 0; P.manual = 0; }
     M = s.music && s.music.voices && s.music.voices.length ? s.music : null;
-    songview.classList.toggle("has-music", !!M);
-    sub.hidden = player.hidden = !M;
-    if (!M) { P.tab = "tekst"; return; }
-    prepare(M);
-    if (changed || !P.tempo) P.tempo = M.tempo || 60;
-    P.tab = localStorage.getItem("songTab") === "nuty" ? "nuty" : "tekst";
-    var ids = M.voices.map(function (v) { return v.id; }), want = localStorage.getItem("noteVoice");
-    P.voice = (want === "*" && ids.length > 1) || ids.indexOf(want) >= 0 ? want : ids[0];
     LINES = buildLines();
+    TX = M ? null : buildText();
+    songview.classList.toggle("has-music", !!M);
+    songview.classList.toggle("has-player", on());
+    sub.hidden = player.hidden = !on();
+    SYS = [];
+    if (!on()) { P.tab = "tekst"; return; }
+    if (M) prepare(M); else { VLEN = 0; FLAT = []; TOTAL = TX.total; }
+    if (changed || !P.tempo) P.tempo = defTempo();
+    P.tab = M && localStorage.getItem("songTab") === "nuty" ? "nuty" : "tekst";
+    var ids = M ? M.voices.map(function (v) { return v.id; }) : [], want = localStorage.getItem("noteVoice");
+    P.voice = !M ? "" : (want === "*" && ids.length > 1) || ids.indexOf(want) >= 0 ? want : ids[0];
     P.lastVerse = -1; P.cursor = ""; P.follow = "";
     var vc = $("#vchips"), h = "";
     if (ids.length > 1) {
@@ -476,14 +515,16 @@
     applyTab();
   }
   function musicShown() {                               // po pokazaniu widoku: pomiary i rysunek
-    if (!M) return;
+    if (!on()) return;
     measureBar();
     renderScore();
     cursor(true);
   }
   function measureBar() { songview.style.setProperty("--barh", songbar.offsetHeight + "px"); }
   // pasek narzędzi zmienia wysokość (np. po włączeniu chwytów pojawia się transpozycja i A± spada do 2. rzędu)
-  if (window.ResizeObserver) new ResizeObserver(function () { if (M && !songview.hidden) measureBar(); }).observe(songbar);
+  if (window.ResizeObserver) new ResizeObserver(function () { if (on() && !songview.hidden) measureBar(); }).observe(songbar);
+  // zmiana układu tekstu/nut (A±, chwyty, szerokość) przesuwa linię „ruchu" także w pauzie
+  if (window.ResizeObserver) new ResizeObserver(function () { if (on() && !songview.hidden) cursor(true); }).observe(songEl);
 
   function applyTab() {
     var nuty = nutyTab(), body = $("#body"), nb = $("#nuty");
@@ -492,6 +533,7 @@
       b.classList.toggle("sel", on); b.setAttribute("aria-selected", on ? "true" : "false");
     });
     $("#vchips").hidden = !nuty || !$("#vchips").firstChild;
+    sub.querySelector(".segs").hidden = !M;              // bez nut: tylko status (zwrotka, wers)
     if (body) body.hidden = nuty;
     if (nb) nb.hidden = !nuty;
     sub.querySelectorAll(".chip").forEach(function (c) { c.setAttribute("aria-pressed", c.dataset.v === P.voice ? "true" : "false"); });
@@ -517,6 +559,7 @@
     var w = nb.clientWidth; if (!w) return;
     var r = NUTY.render({ music: M, voice: P.voice, tr: curTr(), verse: Math.max(0, P.lastVerse), s: NS[noteSize()], width: w, chords: chordMode() > 0 });
     nb.innerHTML = (M.sample ? '<p class="sample">opracowanie przykładowe</p>' : "") + r.html;
+    SYS = r.systems || [];
     nb.querySelectorAll(".ch").forEach(function (el) {
       var c = chordShown(el.getAttribute("data-pl"));
       el.setAttribute("data-cur", c.cur); el.textContent = c.txt;
@@ -554,7 +597,7 @@
   }
   function seekIdx(t) { fi = 0; while (fi < FLAT.length && FLAT[fi].abs < t - 1e-9) fi++; }
   function schedule() {
-    if (!P.playing) return;
+    if (!P.playing || !M) return;
     var t = nowT(), u = msu() / 1000, horizon = t + 0.25 / u, snd = !muted() && audio();
     while (fi < FLAT.length && FLAT[fi].abs < horizon) {
       var e = FLAT[fi++], g = gainFor(e.v);
@@ -564,16 +607,16 @@
   function loop() {
     raf = 0;
     if (!P.playing) return;
+    if (P.manual && performance.now() - P.manual > 4000) { P.manual = 0; P.follow = ""; cursor(true); }   // wróć do bieżącej linii
     if (nowT() >= TOTAL) { pausePlay(); P.t0 = 0; cursor(true); emit(); return; }   // koniec ostatniej zwrotki
     cursor(false);
     raf = requestAnimationFrame(loop);
   }
   function startPlay() {
-    if (!M || P.playing) return;
+    if (!on() || P.playing) return;
     if (P.t0 >= TOTAL) P.t0 = 0;
-    audio();
-    P.playing = true; P.at = performance.now(); seekIdx(P.t0);
-    schedule(); timer = setInterval(schedule, 40);
+    P.playing = true; P.at = performance.now();
+    if (M) { audio(); seekIdx(P.t0); schedule(); timer = setInterval(schedule, 40); }   // bez nut: bez dźwięku
     if (!raf) raf = requestAnimationFrame(loop);
     playerUI(); cursor(true);
   }
@@ -585,26 +628,38 @@
     playerUI();
   }
   function seekTo(t) {
-    if (!M) return;
+    if (!on()) return;
     t = Math.max(0, Math.min(TOTAL - 1e-6, +t || 0));
     P.t0 = t; P.at = performance.now();
-    if (P.playing) { silence(); seekIdx(t); schedule(); }
-    P.follow = ""; cursor(true);
+    if (P.playing && M) { silence(); seekIdx(t); schedule(); }
+    P.follow = ""; P.manual = 0; cursor(true);
   }
   function setTempo(b) {
-    if (!M) return;
-    b = Math.max(20, Math.min(240, Math.round(+b || M.tempo || 60)));
+    if (!on()) return;
+    b = Math.max(20, Math.min(240, Math.round(+b || defTempo())));
     P.t0 = nowT(); P.at = performance.now(); P.tempo = b;
     playerUI();
   }
 
   // ---- kursor: status, pasek postępu, podświetlenie, przewijanie ----
   function where(t) {
+    if (!M) {                                           // bez nut: linia tekstu z osi sylab
+      var ls = TX.lines, i = 0;
+      while (i + 1 < ls.length && ls[i + 1].a <= t + 1e-9) i++;
+      var L0 = ls[i];
+      return { verse: L0.v, tt: t - TX.vstart[L0.v], bar: -1, line: L0.j, li: i,
+        frac: Math.max(0, Math.min(1, (t - L0.a) / (L0.b - L0.a))) };
+    }
     var verse = Math.min((M.verses || 1) - 1, Math.floor(t / VLEN)), tt = t - verse * VLEN, bar = 0, line = -1;
     var sp = M._sp || (M._sp = NUTY.spacing(M));
     for (var b = 0; b < sp.nb; b++) if (sp.start[b] != null && sp.start[b] <= tt + 1e-9) bar = b;
     (M.lines || []).forEach(function (L, i) { if (bar >= L[0] && bar <= L[1]) line = i; });
-    return { verse: verse, tt: tt, bar: bar, line: line };
+    var frac = 0, LL = M.lines && M.lines[line];
+    if (LL && sp.start[LL[0]] != null) {               // postęp w linii: od pierwszego taktu do początku następnej
+      var a = sp.start[LL[0]], b2 = sp.start[LL[1] + 1] != null ? sp.start[LL[1] + 1] : VLEN;
+      frac = b2 > a ? Math.max(0, Math.min(1, (tt - a) / (b2 - a))) : 0;
+    }
+    return { verse: verse, tt: tt, bar: bar, line: line, frac: frac };
   }
   // nazwa tonacji pisana jak transponowane chwyty (C Cis D Es …), tak samo jak w metryczce pieśni;
   // znaki przy kluczu mogą być enharmoniczne (nuty.js: Cis-dur rysuje się jako Des, 5 bemoli)
@@ -613,17 +668,22 @@
     return notationUS() ? tokenToUS(n) : n;
   }
   function musicStatus() {
-    if (!M) return;
+    if (!on()) return;
     var w = where(nowT());
+    if (!M) {
+      $("#pKey").textContent = "Zwrotka " + (w.verse + 1) + " z " + LINES.length;
+      $("#pBar").textContent = "wers " + (w.line + 1) + " / " + LINES[w.verse].length;
+      return;
+    }
     $("#pKey").textContent = "Tonacja " + keyName() + " · zwrotka " + (w.verse + 1) + " z " + (M.verses || 1);
     $("#pBar").textContent = "takt " + (w.bar + 1) + " / " + (M.bars || []).length;
   }
   function cursor(force) {
-    if (!M || songview.hidden) return;
+    if (!on() || songview.hidden) return;
     var t = nowT(), active = P.playing || t > 0, w = where(t);
     $("#pProg").style.width = (TOTAL ? Math.min(100, t / TOTAL * 100) : 0).toFixed(2) + "%";
-    var key = w.verse + ":" + Math.floor(w.tt * 4 + 1e-6) + ":" + active;
-    if (!force && key === P.cursor) return;
+    var key = w.verse + ":" + (M ? Math.floor(w.tt * 4 + 1e-6) : w.li) + ":" + active;
+    if (!force && key === P.cursor) { ph(w, active); return; }
     P.cursor = key;
     musicStatus();
     if (nutyTab()) {
@@ -632,6 +692,59 @@
       if (active) followScore(w.bar);
     } else if (active) textLine(w);
     else clearTextLine();
+    ph(w, active);
+  }
+  // ---- linia „ruchu" (cienka, jasnoszara): pod bieżącą linią tekstu rośnie od lewej, w nutach pionowa kreska ----
+  var phT = document.createElement("div"); phT.className = "ph ph-t"; phT.hidden = true;
+  var phN = document.createElement("div"); phN.className = "ph ph-n"; phN.hidden = true;
+  function ph(w, active) {
+    var t = false, n = false;
+    if (active && w) { if (nutyTab()) n = phNuty(w); else t = phTekst(w); }
+    if (!t) phT.hidden = true;
+    if (!n) phN.hidden = true;
+  }
+  function phTekst(w) {
+    var body = $("#body"); if (!body || body.hidden || w.line < 0) return false;
+    var els = lineEls(w.verse, w.line), tx = els[els.length - 1];
+    if (!tx || !tx.offsetHeight) return false;
+    var rg = document.createRange(); rg.selectNodeContents(tx);
+    var rows = [];                                      // wiersze zawiniętej linii (pre-wrap)
+    Array.prototype.forEach.call(rg.getClientRects(), function (q) {
+      if (q.width < 1) return;
+      var last = rows[rows.length - 1];
+      if (last && Math.abs(q.top - last.top) < 3) { last.l = Math.min(last.l, q.left); last.r = Math.max(last.r, q.right); last.b = Math.max(last.b, q.bottom); }
+      else rows.push({ l: q.left, r: q.right, top: q.top, b: q.bottom });
+    });
+    var tot = 0; rows.forEach(function (q) { tot += q.r - q.l; });
+    if (!tot) return false;
+    var want = w.frac * tot, k = 0;
+    while (k < rows.length - 1 && want > rows[k].r - rows[k].l) { want -= rows[k].r - rows[k].l; k++; }
+    var R = rows[k], br = body.getBoundingClientRect();
+    if (phT.parentNode !== body) body.appendChild(phT);
+    phT.style.left = (R.l - br.left) + "px";
+    phT.style.top = (R.b - br.top + 1) + "px";
+    phT.style.width = Math.max(0, Math.min(R.r - R.l, want)).toFixed(1) + "px";
+    phT.hidden = false;
+    return true;
+  }
+  function phNuty(w) {
+    var sys = $("#nuty").querySelectorAll(".sys"), i = -1;
+    SYS.forEach(function (S, k) { if (w.bar >= S.sb && w.bar < S.be) i = k; });
+    var S = SYS[i], el = sys[i];
+    if (!S || !el || !S.pts.length) return false;
+    var p = S.pts, x = p[0][1];
+    for (var k = 0; k < p.length; k++) {
+      if (p[k][0] > w.tt) {
+        if (k > 0) x = p[k - 1][1] + (p[k][1] - p[k - 1][1]) * (w.tt - p[k - 1][0]) / Math.max(1e-9, p[k][0] - p[k - 1][0]);
+        break;
+      }
+      x = p[k][1];
+    }
+    if (phN.parentNode !== el) el.appendChild(phN);
+    phN.style.top = S.top.toFixed(1) + "px"; phN.style.height = S.h.toFixed(1) + "px";
+    phN.style.transform = "translateX(" + x.toFixed(1) + "px)";
+    phN.hidden = false;
+    return true;
   }
   function clearTextLine() { songEl.querySelectorAll(".ln.cur").forEach(function (el) { el.classList.remove("cur"); }); }
   function lineEls(v, j) {
@@ -648,7 +761,14 @@
     var fk = "t" + w.verse + ":" + w.line;
     if (fk === P.follow) return;
     P.follow = fk;
-    var nl = (M.lines || []).length, prev = w.line > 0 ? lineEls(w.verse, w.line - 1) : (w.verse > 0 ? lineEls(w.verse - 1, nl - 1) : []);
+    var prev;
+    if (M) {
+      var nl = (M.lines || []).length;
+      prev = w.line > 0 ? lineEls(w.verse, w.line - 1) : (w.verse > 0 ? lineEls(w.verse - 1, nl - 1) : []);
+    } else {
+      var pl = w.li > 0 ? TX.lines[w.li - 1] : null;
+      prev = pl ? lineEls(pl.v, pl.j) : [];
+    }
     var vis = function (a) { return a.filter(function (el) { return el.offsetHeight > 0; })[0]; };
     var target = vis(prev) || vis(els);
     if (target) followTo(target, !vis(prev), vis(els));
@@ -667,6 +787,7 @@
   // pełny ekran: bez pasków (margines 14 px) i tylko do przodu — wstecz jedynie, gdy bieżącej linii (cur) nie widać
   // (ręczne przewinięcie, seek, nowa zwrotka w nutach, zmiana układu)
   function followTo(el, onlyIfHidden, cur) {
+    if (P.manual) return;                               // ręczne przewinięcie: autoprzewijanie czeka (loop)
     var vr = songview.getBoundingClientRect(), r = el.getBoundingClientRect();
     var top = r.top - vr.top + songview.scrollTop, sh = FS ? 0 : stickyH();
     var bottom = vr.height - (FS || player.hidden ? 0 : player.offsetHeight);
@@ -676,6 +797,47 @@
     if (FS && target < songview.scrollTop - 1 && cur && seen(cur)) return;
     scrollAnim(target);
   }
+  // ręczne przewinięcie palcem/kółkiem w trakcie grania: ~4 s bez autoprzewijania, potem powrót do bieżącej linii
+  function manualScroll() {
+    if (!P.playing) return;
+    P.manual = performance.now();
+    if (anim) { cancelAnimationFrame(anim); anim = null; }
+  }
+  songview.addEventListener("wheel", manualScroll, { passive: true });
+  songview.addEventListener("touchmove", manualScroll, { passive: true });
+  // klik/tap w linię tekstu albo takt nut = przewiń odtwarzanie do jej początku (w trakcie i w pauzie)
+  function lineStart(ln) {
+    var v = -1, j = -1;
+    LINES.forEach(function (g, gi) { g.forEach(function (L, li) { if (L.tx === ln || L.ch === ln) { v = gi; j = li; } }); });
+    if (v < 0) return null;
+    if (!M) {
+      var hit = null;
+      TX.lines.forEach(function (L) { if (!hit && L.v === v && L.j >= j) hit = L; });
+      return hit ? hit.a : null;
+    }
+    var LL = M.lines && M.lines[j], sp = M._sp || (M._sp = NUTY.spacing(M));
+    if (v >= (M.verses || 1) || !LL || sp.start[LL[0]] == null) return null;
+    return v * VLEN + sp.start[LL[0]];
+  }
+  function barStart(el, clientX) {
+    var i = Array.prototype.indexOf.call($("#nuty").querySelectorAll(".sys"), el), S = SYS[i];
+    if (!S || !S.bars.length) return null;
+    var x = clientX - el.getBoundingClientRect().left, b = S.bars[0][0];
+    S.bars.forEach(function (q) { if (x >= q[1]) b = q[0]; });
+    var sp = M._sp || (M._sp = NUTY.spacing(M));
+    return sp.start[b] == null ? null : Math.max(0, P.lastVerse) * VLEN + sp.start[b];
+  }
+  songEl.addEventListener("click", function (e) {
+    if (remote || !on() || songview.hidden || e.target.closest(".ch, button, a, .cdpanel")) return;
+    if (!P.playing && nowT() <= 0) return;              // zatrzymane: klik nic nie robi
+    var sel = window.getSelection && window.getSelection();
+    if (sel && !sel.isCollapsed && String(sel).trim()) return;   // zaznaczanie tekstu
+    var t = null, el;
+    if (nutyTab()) { el = e.target.closest(".nuty .sys"); if (el) t = barStart(el, e.clientX); }
+    else { el = e.target.closest(".body .ln"); if (el && !el.classList.contains("blank")) t = lineStart(el); }
+    if (t == null) return;
+    seekTo(t); emit();
+  });
   function scrollAnim(target) {
     var from = songview.scrollTop, d = target - from, t0 = performance.now(), dur = 1300;
     if (Math.abs(d) < 2) return;
@@ -697,20 +859,21 @@
     ["pPlay", "pReset", "pSlower", "pFaster", "pTempo", "trDown", "trUp", "trVal"].forEach(function (id) { $("#" + id).disabled = remote; });
     songview.classList.toggle("remote", remote);
     fsUI();
-    if (!M) return;
+    if (!on()) return;
     var pb = $("#pPlay");
     pb.innerHTML = P.playing ? IC.pause : IC.play;
     pb.setAttribute("aria-label", P.playing ? "Pauza" : "Odtwarzaj");
-    $("#pTempo").textContent = beatSym() + " = " + P.tempo;
-    var def = M.tempo || 60;
+    $("#pTempo").textContent = (M ? beatSym() : "♩") + " = " + P.tempo;
+    var def = defTempo();
     $("#pTnote").textContent = P.tempo === def ? "domyślne" : "wróć do " + def;
     var mu = muted(), mb = $("#pMute");
     mb.innerHTML = mu ? IC.mute : IC.snd;
     mb.setAttribute("aria-label", mu ? "Włącz dźwięk" : "Wycisz"); mb.title = mb.getAttribute("aria-label");
     mb.setAttribute("aria-pressed", mu ? "true" : "false");
+    mb.hidden = !M;                                     // bez nut nie ma dźwięku
     var ob = $("#pOthers");
     ob.textContent = "Inne głosy: " + (others() === "quiet" ? "cicho" : "wyłączone");
-    ob.hidden = M.voices.length < 2 || P.voice === "*";
+    ob.hidden = !M || M.voices.length < 2 || P.voice === "*";
   }
   function togglePlay() { if (remote) return; if (P.playing) pausePlay(); else startPlay(); emit(); }
   $("#pPlay").addEventListener("click", togglePlay);
@@ -720,7 +883,7 @@
   $("#pReset").addEventListener("click", function () { if (remote) return; seekTo(0); emit(); });
   $("#pSlower").addEventListener("click", function () { if (!remote) { setTempo(P.tempo - 2); emit(); } });
   $("#pFaster").addEventListener("click", function () { if (!remote) { setTempo(P.tempo + 2); emit(); } });
-  $("#pTempo").addEventListener("click", function () { if (!remote) { setTempo(M.tempo || 60); emit(); } });
+  $("#pTempo").addEventListener("click", function () { if (!remote) { setTempo(defTempo()); emit(); } });
   $("#pMute").addEventListener("click", function () {
     localStorage.setItem("muted", muted() ? "0" : "1");
     if (muted()) silence();
@@ -728,7 +891,7 @@
   });
   $("#pOthers").addEventListener("click", function () { localStorage.setItem("othersVoices", others() === "quiet" ? "off" : "quiet"); playerUI(); });
   var _rt; window.addEventListener("resize", function () {
-    clearTimeout(_rt); _rt = setTimeout(function () { if (M && !songview.hidden) { measureBar(); renderScore(); } }, 150);
+    clearTimeout(_rt); _rt = setTimeout(function () { if (on() && !songview.hidden) { measureBar(); renderScore(); cursor(true); } }, 150);
   });
 
   // ---- pełny ekran (widok, nie sterowanie — działa też u uczestnika wspólnego grania) ----
@@ -763,7 +926,7 @@
       var ex = document.exitFullscreen || document.webkitExitFullscreen;
       try { var pr = ex && ex.call(document); if (pr && pr.catch) pr.catch(function () { /* już wyszedł */ }); } catch (e) { /* już wyszedł */ }
     }
-    if (!leaving && M && !songview.hidden) { measureBar(); P.follow = ""; cursor(true); }
+    if (!leaving && on() && !songview.hidden) { measureBar(); P.follow = ""; cursor(true); }
   }
   function onFsChange() { if (FS && fsReal && !fsEl()) exitFS(); }   // Esc / gest przeglądarki
   document.addEventListener("fullscreenchange", onFsChange);
@@ -798,11 +961,19 @@
 
   // ---- API dla wspólnego grania (kontrakt §4) ----
   function state() {
-    var open = !songview.hidden && curNr != null, t = M ? nowT() : 0;
+    var open = !songview.hidden && curNr != null, pl = on(), t = pl ? nowT() : 0;
     return {
-      nr: open ? curNr : null, playing: open && P.playing, t: t, tempo: M ? P.tempo : null,
-      verse: M ? where(t).verse + 1 : null, transpose: open ? curTr() : 0
+      nr: open ? curNr : null, playing: open && P.playing, t: t, tempo: pl ? P.tempo : null,
+      verse: pl ? where(t).verse + 1 : null, transpose: open ? curTr() : 0
     };
+  }
+  // pozycja w zwrotce dla paska sesji (pieśni bez nut: wersy zamiast taktów)
+  function position(t) {
+    if (!on()) return null;
+    var w = where(Math.max(0, Math.min(TOTAL - 1e-6, +t || 0)));
+    if (M) return { verse: w.verse + 1, verses: nVerses(), line: w.line + 1, lines: (M.lines || []).length, frac: w.tt / VLEN };
+    var a = TX.vstart[w.verse], b = w.verse + 1 < TX.vstart.length ? TX.vstart[w.verse + 1] : TOTAL;
+    return { verse: w.verse + 1, verses: nVerses(), line: w.line + 1, lines: LINES[w.verse].length, frac: b > a ? w.tt / (b - a) : 0 };
   }
   function emit() {
     var st = state();
@@ -836,7 +1007,12 @@
     stop: function () { pausePlay(); seekTo(0); emit(); },
     seek: function (t) { seekTo(t); emit(); },
     setTempo: function (bpm) { setTempo(bpm); emit(); },
-    setVerse: function (n) { if (M) { seekTo((Math.max(1, Math.min(M.verses || 1, n | 0)) - 1) * VLEN); emit(); } },
+    setVerse: function (n) {
+      if (!on()) return;
+      var v = Math.max(1, Math.min(nVerses(), n | 0)) - 1;
+      seekTo(M ? v * VLEN : TX.vstart[v]); emit();
+    },
+    position: position,
     setTranspose: function (n) { if (curNr != null) setTr(n | 0); },
     state: state,
     view: view,

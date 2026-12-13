@@ -153,7 +153,7 @@ svg.cd .cdfr{fill:var(--gry);font-size:7px;font-family:Instrument,sans-serif}
 .vchips .chip{min-height:34px;padding:6px 13px}
 .pstat{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#555;max-width:var(--maxw);width:100%;
   margin:0 auto;padding:0 4px;font-variant-numeric:tabular-nums}
-.songview.has-music .song{padding-bottom:calc(60vh + 140px)}   /* ostatnie linie mogą dojechać do góry */
+.songview.has-player .song{padding-bottom:calc(60vh + 140px)}   /* ostatnie linie mogą dojechać do góry */
 .songview [hidden]{display:none !important}
 
 /* tekst: bieżąca linia (zwrotka i linia z music.lines) */
@@ -164,7 +164,12 @@ svg.cd .cdfr{fill:var(--gry);font-size:7px;font-family:Instrument,sans-serif}
 /* nuty (SVG, nuty.js) */
 .songgrid .nuty{flex:1;min-width:0}
 .nuty .sample{margin:-6px 0 8px;font-size:12px;color:var(--gry);font-style:italic}
-.nuty .sys{margin:0 0 10px}
+.nuty .sys{margin:0 0 10px;position:relative}
+/* linia „ruchu” odtwarzania: pod bieżącą linią tekstu (rośnie w prawo) i pionowa kreska w nutach */
+.songgrid .body{position:relative}
+.ph{position:absolute;left:0;top:0;pointer-events:none;background:#c9c9c9;will-change:transform,width}
+.ph-t{height:1.5px;border-radius:1px}
+.ph-n{width:1.5px;border-radius:1px}
 .nuty svg.score{display:block;overflow:visible;color:var(--ink);fill:currentColor}
 .nuty svg.score text{font-family:Instrument,system-ui,sans-serif}
 .nuty svg.score text.ch{fill:var(--ink);font-weight:600;cursor:help}
@@ -195,7 +200,7 @@ svg.cd .cdfr{fill:var(--gry);font-size:7px;font-family:Instrument,sans-serif}
 .songview.fs .songbar,.songview.fs .songsub,.songview.fs .player,
 .songview.fs .song>.num,.songview.fs .song>.meta{display:none !important}
 .songview.fs .song{padding:calc(16px + env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) 60vh max(22px, env(safe-area-inset-left))}
-.songview.fs.has-music .song{padding-bottom:70vh}   /* ostatnie linie mogą dojechać do góry */
+.songview.fs.has-player .song{padding-bottom:70vh}   /* ostatnie linie mogą dojechać do góry */
 .songview.fs .song h2{font-size:18px;color:var(--gry);margin:0 0 14px}
 .songview.fs .songgrid.with-cd .cdpanel{top:12px;max-height:calc(100vh - 24px)}
 html.spw-fs .sj-pill,html.spw-fs .sj-razem-plywa,html.spw-fs .sj-pasek-ucz{display:none !important}

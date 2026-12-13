@@ -58,6 +58,8 @@ def build_songs(book):
             "q": fold(s["title"]),
             "html": render_body_html("\n".join(lines), gen),
         }
+        if s["tempo"]:                                      # tempo z metadanych (odtwarzacz także bez nut)
+            d["tempo"] = s["tempo"]
         if s["music"]:                                      # nuty (model z bloku ```abc)
             d["music"] = s["music"]
         data.append(d)
