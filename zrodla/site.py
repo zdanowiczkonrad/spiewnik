@@ -8,6 +8,7 @@ Buduje samodzielny katalog `docs/` z bazy `Baza_piesni/*.md`:
 Linki są względne — działa pod dowolną ścieżką (np. zdanowicz.dev/spiewnik/)."""
 import os, re, sys, json, glob, html, shutil
 from common import ROOT, FONTS, fold, fmt_key, chord_run, is_section_label, BUILD_VERSION, load_chords, verse_chords
+from akordy import auto_music
 from books import BOOKS, DEFAULT_BOOK, get_book, load_book, site_dir, rel_url, has_songs
 
 WEB  = os.path.join(ROOT, "web")
@@ -62,6 +63,10 @@ def build_songs(book):
             d["tempo"] = s["tempo"]
         if s["music"]:                                      # nuty (model z bloku ```abc)
             d["music"] = s["music"]
+        else:                                               # bez nut: model z chwytów (akordy + bas, „auto”)
+            m = auto_music(lines, s["key"], s["tempo"])
+            if m:
+                d["music"] = m
         data.append(d)
     return data
 

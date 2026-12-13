@@ -436,16 +436,21 @@
     m.voices.forEach(function (v) { (v.notes || []).forEach(function (n) { VLEN = Math.max(VLEN, n.t + n.dur); }); });
     var nv = Math.max(1, m.verses || 1), one = [];
     m.voices.forEach(function (v, vi) {
-      var prev = null;
+      var open = {};                                    // midi → zdarzenie ciągnięte łukiem (akord: kilka dźwięków)
       (v.notes || []).forEach(function (n) {
-        if (n.rest) { prev = null; return; }
-        if (prev && prev.tie && prev.midi === n.midi) { prev.dur += n.dur; prev.tie = n.tie; return; }
-        prev = { t: n.t, dur: n.dur, midi: n.midi, v: vi, tie: n.tie };
-        one.push(prev);
+        if (n.rest) { open = {}; return; }
+        var ms = [n.midi].concat((n.more || []).map(function (h) { return h.midi; })), next = {};
+        ms.forEach(function (mi) {
+          var e = open[mi];
+          if (e) e.dur += n.dur;
+          else { e = { t: n.t, dur: n.dur, midi: mi, v: vi, k: ms.length }; one.push(e); }
+          if (n.tie) next[mi] = e;
+        });
+        open = next;
       });
     });
     one.sort(function (a, b) { return a.t - b.t; });
-    for (var k = 0; k < nv; k++) one.forEach(function (e) { FLAT.push({ abs: k * VLEN + e.t, dur: e.dur, midi: e.midi, v: e.v }); });
+    for (var k = 0; k < nv; k++) one.forEach(function (e) { FLAT.push({ abs: k * VLEN + e.t, dur: e.dur, midi: e.midi, v: e.v, k: e.k }); });
     TOTAL = VLEN * nv;
   }
   function buildLines() {                               // zwrotki tekstu: grupy linii między pustymi liniami
@@ -504,7 +509,8 @@
     if (changed || !P.tempo) P.tempo = defTempo();
     P.tab = M && localStorage.getItem("songTab") === "nuty" ? "nuty" : "tekst";
     var ids = M ? M.voices.map(function (v) { return v.id; }) : [], want = localStorage.getItem("noteVoice");
-    P.voice = !M ? "" : (want === "*" && ids.length > 1) || ids.indexOf(want) >= 0 ? want : ids[0];
+    // model z chwytów (auto): domyślnie Bas — prośba „jako dźwięk na bas”; „Inne głosy” = akordy
+    P.voice = !M ? "" : (want === "*" && ids.length > 1) || ids.indexOf(want) >= 0 ? want : (M.auto && ids.indexOf("B") >= 0 ? "B" : ids[0]);
     P.lastVerse = -1; P.cursor = ""; P.follow = "";
     var vc = $("#vchips"), h = "";
     if (ids.length > 1) {
@@ -558,7 +564,7 @@
     if (!M || !nb || !nutyTab() || songview.hidden) return;
     var w = nb.clientWidth; if (!w) return;
     var r = NUTY.render({ music: M, voice: P.voice, tr: curTr(), verse: Math.max(0, P.lastVerse), s: NS[noteSize()], width: w, chords: chordMode() > 0 });
-    nb.innerHTML = (M.sample ? '<p class="sample">opracowanie przykładowe</p>' : "") + r.html;
+    nb.innerHTML = (M.auto ? '<p class="sample">akordy z tekstu (bez melodii)</p>' : M.sample ? '<p class="sample">opracowanie przykładowe</p>' : "") + r.html;
     SYS = r.systems || [];
     nb.querySelectorAll(".ch").forEach(function (el) {
       var c = chordShown(el.getAttribute("data-pl"));
@@ -600,7 +606,7 @@
     if (!P.playing || !M) return;
     var t = nowT(), u = msu() / 1000, horizon = t + 0.25 / u, snd = !muted() && audio();
     while (fi < FLAT.length && FLAT[fi].abs < horizon) {
-      var e = FLAT[fi++], g = gainFor(e.v);
+      var e = FLAT[fi++], g = gainFor(e.v) / Math.sqrt(e.k || 1);   // akord: kilka dźwięków ciszej
       if (snd && g > 0 && ac.state === "running") tone(e.midi + curTr(), ac.currentTime + Math.max(0, (e.abs - t) * u), e.dur * u, g);
     }
   }
@@ -661,6 +667,13 @@
     }
     return { verse: verse, tt: tt, bar: bar, line: line, frac: frac };
   }
+  // linia tekstu (grupa, linia jak LINES) dla pozycji: model z chwytów ma mapę textLines (cała pieśń
+  // to jeden przebieg), nuty z ABC — zwrotka × linia
+  function tl(w) {
+    var T = M && M.textLines;
+    if (T && w.line >= 0 && T[w.line]) return T[w.line];
+    return [w.verse, w.line];
+  }
   // nazwa tonacji pisana jak transponowane chwyty (C Cis D Es …), tak samo jak w metryczce pieśni;
   // znaki przy kluczu mogą być enharmoniczne (nuty.js: Cis-dur rysuje się jako Des, 5 bemoli)
   function keyName() {
@@ -675,7 +688,8 @@
       $("#pBar").textContent = "wers " + (w.line + 1) + " / " + LINES[w.verse].length;
       return;
     }
-    $("#pKey").textContent = "Tonacja " + keyName() + " · zwrotka " + (w.verse + 1) + " z " + (M.verses || 1);
+    if (M.textLines) $("#pKey").textContent = "Tonacja " + keyName() + " · zwrotka " + (tl(w)[0] + 1) + " z " + LINES.length;
+    else $("#pKey").textContent = "Tonacja " + keyName() + " · zwrotka " + (w.verse + 1) + " z " + (M.verses || 1);
     $("#pBar").textContent = "takt " + (w.bar + 1) + " / " + (M.bars || []).length;
   }
   function cursor(force) {
@@ -705,7 +719,7 @@
   }
   function phTekst(w) {
     var body = $("#body"); if (!body || body.hidden || w.line < 0) return false;
-    var els = lineEls(w.verse, w.line), tx = els[els.length - 1];
+    var q = tl(w), els = lineEls(q[0], q[1]), tx = els[els.length - 1];
     if (!tx || !tx.offsetHeight) return false;
     var rg = document.createRange(); rg.selectNodeContents(tx);
     var rows = [];                                      // wiersze zawiniętej linii (pre-wrap)
@@ -754,15 +768,18 @@
     return L ? [L.ch, L.tx].filter(Boolean) : [];
   }
   function textLine(w) {
-    var els = w.line < 0 ? [] : lineEls(w.verse, w.line);
+    var q = tl(w), els = w.line < 0 ? [] : lineEls(q[0], q[1]);
     songEl.querySelectorAll(".ln.cur").forEach(function (el) { if (els.indexOf(el) < 0) el.classList.remove("cur"); });
     els.forEach(function (el) { el.classList.add("cur"); });
     if (!els.length) return;
-    var fk = "t" + w.verse + ":" + w.line;
+    var fk = "t" + q[0] + ":" + q[1];
     if (fk === P.follow) return;
     P.follow = fk;
     var prev;
-    if (M) {
+    if (M && M.textLines) {
+      var pq = w.line > 0 ? M.textLines[w.line - 1] : null;
+      prev = pq ? lineEls(pq[0], pq[1]) : [];
+    } else if (M) {
       var nl = (M.lines || []).length;
       prev = w.line > 0 ? lineEls(w.verse, w.line - 1) : (w.verse > 0 ? lineEls(w.verse - 1, nl - 1) : []);
     } else {
@@ -814,6 +831,12 @@
       var hit = null;
       TX.lines.forEach(function (L) { if (!hit && L.v === v && L.j >= j) hit = L; });
       return hit ? hit.a : null;
+    }
+    if (M.textLines) {                                  // model z chwytów: pierwsza linia nut tej (albo dalszej) linii tekstu
+      var k = -1;
+      M.textLines.forEach(function (q, i) { if (k < 0 && q[0] === v && q[1] >= j) k = i; });
+      var sp0 = M._sp || (M._sp = NUTY.spacing(M)), L0 = k >= 0 && M.lines[k];
+      return L0 && sp0.start[L0[0]] != null ? sp0.start[L0[0]] : null;
     }
     var LL = M.lines && M.lines[j], sp = M._sp || (M._sp = NUTY.spacing(M));
     if (v >= (M.verses || 1) || !LL || sp.start[LL[0]] == null) return null;

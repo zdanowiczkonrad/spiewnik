@@ -516,7 +516,8 @@ def build(book_name="koledy", out=None):
     book = get_book(book_name)
     songs, _ = load_book(book)
     content = sorted([x for x in songs if not x["stub"]], key=lambda x: fold(x["title"]))
-    numbered = [(i, x) for i, x in enumerate(content, 1) if x.get("music")]
+    # tylko prawdziwe nuty z bloku ```abc — model z chwytów („auto”, strona) nie trafia do PDF
+    numbered = [(i, x) for i, x in enumerate(content, 1) if x.get("music") and not x["music"].get("auto")]
     if not numbered:
         print("POMINIĘTO: kolekcja %s nie ma pieśni z nutami (blok ```abc)" % book_name)
         return None
