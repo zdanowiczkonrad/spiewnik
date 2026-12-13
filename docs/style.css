@@ -190,3 +190,19 @@ svg.cd .cdfr{fill:var(--gry);font-size:7px;font-family:Instrument,sans-serif}
 .player .iconbtn{display:inline-flex;align-items:center;justify-content:center;min-height:42px}
 .pothers{width:100%;font-size:13px !important;color:#555 !important}
 .player button:disabled,.trgroup button:disabled{opacity:.45;cursor:not-allowed}
+
+/* ---------- pełny ekran przy graniu (app.js: enterFS/exitFS) — sama treść, pływające przyciski w rogu ---------- */
+.songview.fs .songbar,.songview.fs .songsub,.songview.fs .player,
+.songview.fs .song>.num,.songview.fs .song>.meta{display:none !important}
+.songview.fs .song{padding:calc(16px + env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) 60vh max(22px, env(safe-area-inset-left))}
+.songview.fs.has-music .song{padding-bottom:70vh}   /* ostatnie linie mogą dojechać do góry */
+.songview.fs .song h2{font-size:18px;color:var(--gry);margin:0 0 14px}
+.songview.fs .songgrid.with-cd .cdpanel{top:12px;max-height:calc(100vh - 24px)}
+html.spw-fs .sj-pill,html.spw-fs .sj-razem-plywa,html.spw-fs .sj-pasek-ucz{display:none !important}
+html.spw-fs body.sj-uczestnik .songview{top:0}
+.fsctl{position:fixed;right:max(14px, env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:13;
+  display:flex;gap:10px;transition:opacity .5s}
+.songview.fs-idle .fsctl{opacity:.35}
+.fsb{width:48px;height:48px;border-radius:50%;border:0;background:rgba(17,17,17,.6);color:#fff;display:flex;
+  align-items:center;justify-content:center;cursor:pointer}
+.fsb:active{background:rgba(17,17,17,.85)}

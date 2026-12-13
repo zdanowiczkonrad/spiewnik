@@ -186,6 +186,7 @@ def _locate_syllables(text, syls):
     return spans
 
 _REFRAIN=re.compile(r"(?i)^\s*(?:ref|refren|refr)\b")
+_ABBR=re.compile(r"(\.\.\.|…)\s*$")                         # linia skrócona „…” (np. refren w kolejnych zwrotkach)
 def verse_chords(body, music=None):
     """Chwyty nad zwrotkami bez chwytów (dopisywane na stronie). Gdy zwrotka 1 ma linie chwytów nad
     tekstem, a kolejne zwrotki chwytów nie mają (i mają tyle samo linii), dopisuje nad nimi linie
@@ -221,7 +222,13 @@ def verse_chords(body, music=None):
     for st in verses[1:]:
         pairs, has = parse(st)
         if has: continue
-        if len(pairs)!=len(first): return lines, set()      # zwrotki o innej liczbie linii → nic nie dopisuj
+        # refren skrócony na końcu zwrotki („Chwała na wysokości...”) zostaje bez chwytów;
+        # wtedy zwrotka może być krótsza od 1. (tam refren wypisany w całości)
+        abbr=False
+        while pairs and _ABBR.search(lines[pairs[-1][1]]): pairs=pairs[:-1]; abbr=True
+        if not pairs: continue
+        if len(pairs)>len(first) or (len(pairs)<len(first) and not abbr):
+            return lines, set()                             # zwrotki o innej liczbie linii → nic nie dopisuj
         targets.append(pairs)
     if not targets: return lines, set()
     from nuty import verse_line_syllables

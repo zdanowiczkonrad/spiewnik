@@ -190,6 +190,19 @@
     var hw = function (first) { return s * 3.4 + nAcc * s * 0.95 + (first ? s * 2.4 : 0) + s * 0.4; };
     // takty w systemie: jak engine.js niezależnie od znaków przy kluczu (transpozycja nie przestawia układu)
     var bps = Math.max(1, Math.min(8, Math.floor((W - x0 - s * 3.8) / (13 * s))));
+    // mniej taktów, gdy sylaby którejkolwiek zwrotki nie mieszczą się w takcie (tekst wychodziłby za prawą krawędź);
+    // szacunek szerokości: ~0.5 em na znak + odstęp, maksimum po zwrotkach, więc układ nie skacze między zwrotkami
+    var need = [];
+    (music.voices || []).forEach(function (v) { (v.notes || []).forEach(function (n) {
+      (n.lyr || []).forEach(function (t, z) {
+        if (!t) return;
+        var r = need[n.bar] || (need[n.bar] = []);
+        r[z] = (r[z] || 0) + t.length * fs * 0.5 + fs * 0.3;
+      });
+    }); });
+    var maxNeed = 0;
+    need.forEach(function (r) { (r || []).forEach(function (w) { if (w > maxNeed) maxNeed = w; }); });
+    while (bps > 1 && maxNeed > (W - x0 - hw(true) - 2) / bps * 0.97) bps--;
     var html = "", chordAt = function (b) { var c = (music.bars[b] || {}).chord; return c || null; };
     for (var sb = 0; sb < NB; sb += bps) {
       var be = Math.min(NB, sb + bps), first = sb === 0, h0 = hw(first);

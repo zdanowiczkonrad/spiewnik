@@ -163,7 +163,7 @@ def test_pdf_nuty_strona_na_piesn_i_pomija_bez_nut(tmp_path):
     assert data.startswith(b"%PDF")
     from books import get_book, load_book
     with_music = [s for s in load_book(get_book("koledy"))[0] if s["music"]]
-    assert int(re.search(rb"/Count (\d+)", data).group(1)) == len(with_music)   # strona na pieśń
+    assert int(re.search(rb"/Count (\d+)", data).group(1)) >= len(with_music)   # pieśń od nowej strony, duże nuty: często 2 strony
     assert pdf_nuty.build("polskie", out=str(tmp_path / "p.pdf")) is None     # brak nut → brak PDF
     assert not (tmp_path / "p.pdf").exists()
 
@@ -187,3 +187,38 @@ def test_pdf_nuty_stopka_z_domena_koled(tmp_path, monkeypatch):
     monkeypatch.setattr(pdf_nuty, "page_for_song", lambda pdf, s, nr, title, site: (sites.append(site), orig(pdf, s, nr, title, site)))
     pdf_nuty.build("koledy", out=str(tmp_path / "n.pdf"))
     assert sites and set(sites) == {"koledy.zdanowicz.dev"}
+
+
+# ---- wszystkie kolędy z nutami: model się czyta, takty pełne, cztery głosy w zasięgach ----
+_KOLEDY = os.path.join(os.path.dirname(__file__), "..", "Baza_piesni", "koledy")
+_Z_NUTAMI = sorted(f for f in os.listdir(_KOLEDY)
+                   if f.endswith(".md") and not f.startswith("_")
+                   and "```abc" in open(os.path.join(_KOLEDY, f), encoding="utf-8").read())
+_ZAKRES = {"S": (55, 84), "A": (55, 74), "T": (48, 67), "B": (40, 62)}   # MIDI: G3–C6, G3–D5, C3–G4, E2–D4
+
+
+def test_kolędy_z_nutami_sa():
+    assert len(_Z_NUTAMI) >= 14
+
+
+@pytest.mark.parametrize("plik", _Z_NUTAMI)
+def test_kolęda_nuty_spojne(plik):
+    from nuty import bar_units
+    s = common.parse_md(os.path.join(_KOLEDY, plik))
+    m = s["music"]
+    assert m and m["verses"] >= 1 and m["tempo"]
+    assert [v["id"] for v in m["voices"]] == ["S", "A", "T", "B"]
+    bu, nb = bar_units(m), len(m["bars"])
+    for v in m["voices"]:
+        per_bar = [0] * nb
+        for n in v["notes"]:
+            per_bar[n["bar"]] += n["dur"]
+        assert per_bar == [bu] * nb, (plik, v["id"], per_bar)
+        lo, hi = _ZAKRES[v["id"]]
+        for n in v["notes"]:
+            if not n.get("rest"):
+                assert lo <= n["midi"] <= hi, (plik, v["id"], n)
+    # każda zwrotka ma sylaby w każdej linii nut
+    for z in range(m["verses"]):
+        for li in range(len(m["lines"])):
+            assert verse_line_syllables(m, z, li), (plik, z, li)
