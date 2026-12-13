@@ -19,7 +19,7 @@ from nuty import bar_units
 K = 210 / 794                       # mm na 1 px projektu (A4 = 794 × 1123 px)
 PT = K / 0.3528                     # px → pt (rozmiar fontu)
 PAD, PAD_B = 56, 44                 # marginesy strony (px)
-NUTY_S = 11.0                       # odstęp linii pięciolinii (px): 2× dawnej skali 5.5 — czytelne z pulpitu
+NUTY_S = 7.7                        # odstęp linii pięciolinii (px): 1,4× dawnej skali 5.5 (wybór właściciela: 70% z 2×)
 PAGE_W, PAGE_H = 794, 1123
 C_INK = (17, 17, 17); C_LINE = (51, 51, 51); C_BAR = (34, 34, 34); C_LB = (85, 85, 85); C_META = (68, 68, 68)
 C_FOOT = (85, 85, 85); C_RULE = (187, 187, 187)
@@ -427,9 +427,9 @@ def page_for_song(pdf, s, nr, book_title, site):
         P.rect(PAD, PAD + 22, W, 1.5, C_INK)
         return PAD + 22 + 1.5 + 22
 
-    # --- partytura: nuty w skali NUTY_S (2× skali z jednej strony na pieśń), systemy przechodzą na kolejne strony ---
+    # --- partytura: nuty w skali NUTY_S, systemy przechodzą na kolejne strony ---
     sc, vfs = NUTY_S, 15
-    gap, fs = 14, 20
+    gap, fs = 14 * NUTY_S / 11, 20 * NUTY_S / 11   # odstęp systemów i tekst/chwyty skalowane z nutami
     bps = bars_per_system(pdf, m, W, sc, fs)
     y = rule_y + 1.5 + 12
     for sb in range(0, len(m["bars"]), bps):
