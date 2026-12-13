@@ -48,14 +48,17 @@
   // ---------- czas muzyczny ----------
   function taktJedn(m) { return m.meter[0] * m.unit / m.meter[1]; }           // jednostek w takcie
   function zwrotkaJedn(m) { return m.bars.length * taktJedn(m); }
-  function msNaJedn(nr, tempo) {                                               // null = brak nut
+  function msNaJedn(nr, tempo) {                                               // null = brak tempa
     var m = muzyka(nr);
-    if (!m || !tempo) return null;
-    return 60000 / (tempo * (m.beat || 1));
+    if (!tempo || !piesn(nr)) return null;
+    return 60000 / (tempo * (m && m.beat || 1));         // bez nut: jednostka = sylaba tekstu (app.js)
   }
   function pozycja(nr, t, verse) {   // {zwrotka, takt, takty, zwrotki, ulamek}
     var m = muzyka(nr);
-    if (!m) return null;
+    if (!m) {                                           // bez nut: pozycja w liniach tekstu (tylko otwarta pieśń)
+      var q = S.position && S.currentSong() === nr ? S.position(t) : null;
+      return q ? { zwrotka: q.verse, takt: q.line, takty: q.lines, zwrotki: q.verses, ulamek: q.frac, wers: true } : null;
+    }
     var vl = zwrotkaJedn(m), tv = t, zw = verse || 1;
     if (t >= vl) { zw = Math.floor(t / vl) + 1; tv = t - (zw - 1) * vl; }
     var takt = Math.min(m.bars.length, Math.floor(tv / taktJedn(m)) + 1);
@@ -591,7 +594,8 @@
       }));
     });
     P.tempoW.appendChild(btn("sj-chip", "domyślne", function () {
-      var m = muzyka(S.currentSong()); if (m && m.tempo) hostZmien(function () { S.setTempo(m.tempo); });
+      var m = muzyka(S.currentSong());                 // 0 = tempo domyślne utworu (także bez nut)
+      if (S.currentSong() != null) hostZmien(function () { S.setTempo(m && m.tempo || 0); });
     }));
     tg.appendChild(P.tempoW);
     var zw = el("div", "sj-wiersz sj-chips");
@@ -627,7 +631,7 @@
     var s = S.state() || {}, poz = s.nr ? pozycja(s.nr, s.t || 0, s.verse) : null;
     if (panel && !panel.hidden) {
       P.pasek.style.width = poz ? (poz.ulamek * 100).toFixed(1) + "%" : "0";
-      P.takt.textContent = poz ? "takt " + poz.takt + " / " + poz.takty : "";
+      P.takt.textContent = poz ? (poz.wers ? "wers " : "takt ") + poz.takt + " / " + poz.takty : "";
     }
     if (pill) {
       pill.textContent = "";
@@ -651,11 +655,11 @@
     var gra = !!startTimer || !!s.playing;
     P.graj.textContent = ""; P.graj.appendChild(svgIcon(gra ? IKONY.pause : IKONY.play));
     P.graj.setAttribute("aria-label", gra ? "Pauza dla wszystkich" : "Graj dla wszystkich");
-    P.tempo.textContent = (m && m.beat === 3 ? "♩. " : "♩ ") + (m ? Math.round(s.tempo || m.tempo || 0) : "–");
-    P.tempo.disabled = !m;                               // pieśń bez nut: nie ma czego odtwarzać w tempie
-    if (!m) P.tempoW.hidden = true;
+    P.tempo.textContent = (m && m.beat === 3 ? "♩. " : "♩ ") + (s.tempo ? Math.round(s.tempo) : "–");
+    P.tempo.disabled = !s.tempo;                         // brak odtwarzacza: nie ma czego grać w tempie
+    if (!s.tempo) P.tempoW.hidden = true;
     P.zwrotki.textContent = "";
-    var nz = m ? (m.verses || 1) : 0, poz = s.nr ? pozycja(s.nr, s.t || 0, s.verse) : null, biezZw = poz ? poz.zwrotka : (s.verse || 1);
+    var poz0 = s.nr ? pozycja(s.nr, s.t || 0, s.verse) : null, nz = m ? (m.verses || 1) : (poz0 ? poz0.zwrotki : 0), poz = s.nr ? pozycja(s.nr, s.t || 0, s.verse) : null, biezZw = poz ? poz.zwrotka : (s.verse || 1);
     for (var i = 1; i <= nz; i++) (function (i) {
       P.zwrotki.appendChild(btn("sj-chip" + (i === biezZw ? " sel" : ""), String(i), function () { hostZmien(function () { S.setVerse(i); }); }));
     })(i);
@@ -842,7 +846,7 @@
     var info = "";
     if (st && st.nr) {
       var s = S.state() || {}, t = s.nr === st.nr ? (s.t || 0) : st.t, poz = pozycja(st.nr, t, st.verse);
-      if (poz) info = "zwrotka " + poz.zwrotka + " z " + poz.zwrotki + " · takt " + poz.takt + " z " + poz.takty + " · ";
+      if (poz) info = "zwrotka " + poz.zwrotka + " z " + poz.zwrotki + (poz.wers ? " · wers " : " · takt ") + poz.takt + " z " + poz.takty + " · ";
       info += startTimer ? "zaraz start" : st.state === "playing" ? "gra teraz" : st.state === "paused" ? "pauza" : "zatrzymane";
     }
     U.info.textContent = info;

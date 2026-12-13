@@ -82,7 +82,9 @@
       ts.forEach(function (t, i) { m[t] = tot ? acc / tot : 0; acc += 2.2 + 0.3 * ((i + 1 < ts.length ? ts[i + 1] : end[b]) - t) * u8; });
       pos.push(m);
     }
-    return { nb: nb, pos: pos, start: start };
+    var vend = 0;
+    Object.keys(end).forEach(function (b) { if (end[b] > vend) vend = end[b]; });
+    return { nb: nb, pos: pos, start: start, end: vend };
   }
 
   // ---- prymitywy SVG (współrzędne względem górnej linii pięciolinii) ----
@@ -203,7 +205,7 @@
     var maxNeed = 0;
     need.forEach(function (r) { (r || []).forEach(function (w) { if (w > maxNeed) maxNeed = w; }); });
     while (bps > 1 && maxNeed > (W - x0 - hw(true) - 2) / bps * 0.97) bps--;
-    var html = "", chordAt = function (b) { var c = (music.bars[b] || {}).chord; return c || null; };
+    var html = "", systems = [], chordAt = function (b) { var c = (music.bars[b] || {}).chord; return c || null; };
     for (var sb = 0; sb < NB; sb += bps) {
       var be = Math.min(NB, sb + bps), first = sb === 0, h0 = hw(first);
       var bw = (W - x0 - h0 - 2) / bps;
@@ -298,10 +300,22 @@
       var last4 = stTops[stTops.length - 1] + 4 * s;
       body += rect(x0, stTops[0], st.length > 1 ? Math.max(1.5, s * 0.2) : Math.max(1, s * 0.15), last4 - stTops[0]);
       var H = Math.ceil(y + s * 0.8);
+      // oś czasu systemu dla linii „ruchu” (app.js): wejścia nut [t, x] rosnąco i zakres x taktów
+      var pts = [], bars = [];
+      for (var b3 = sb; b3 < be; b3++) {
+        bars.push([b3, bx(b3), bx(b3 + 1)]);
+        var pm = sp.pos[b3] || {};
+        Object.keys(pm).map(Number).sort(function (a, c) { return a - c; }).forEach(function (t) {
+          pts.push([t, bx(b3) + bw * 0.14 + pm[t] * bw * 0.8]);
+        });
+      }
+      var tEnd = sp.start[be] != null ? sp.start[be] : sp.end;
+      if (tEnd != null) pts.push([tEnd, bx(be) - s * 0.6]);
+      systems.push({ sb: sb, be: be, top: stTops[0], h: last4 - stTops[0], pts: pts, bars: bars });
       html += '<div class="sys" data-sb="' + sb + '" data-be="' + be + '"><svg class="score" width="' + px(W) + '" height="' + H
         + '" viewBox="0 0 ' + px(W) + " " + H + '" role="img" aria-label="Takty ' + (sb + 1) + "–" + be + '">' + body + "</svg></div>";
     }
-    return { html: html, key: k, bps: bps, nb: NB };
+    return { html: html, key: k, bps: bps, nb: NB, systems: systems };
   }
 
   // podświetlenie bieżącej nuty i sylaby (t = pozycja w zwrotce, null = brak)
