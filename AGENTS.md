@@ -14,6 +14,9 @@ nie widać wprost z kodu.
 - `zrodla/nuty.py` — parser podzbioru ABC (drugi blok ```` ```abc ```` w pliku pieśni) → model nut
   (JSON dla strony i PDF; jeden model dla Pythona i JS). NIE nazywaj modułu `abc.py` — przesłania stdlib.
   `parse_md` zwraca też `abc`, `tempo`, `music`; pierwszy blok bez zmian.
+- `zrodla/akordy.py` — nuty z chwytów dla pieśni bez ```` ```abc ```` (tylko strona, `music.auto = true`):
+  głosy Akordy + Bas, sylaba = ćwierćnuta, cała pieśń jednym przebiegiem, `textLines` = mapa linii nut na
+  LINES w `app.js`. `pdf_nuty.py` pomija modele `auto`.
 - `zrodla/pdf*.py` — tylko warstwa układu (okładka, rysowanie pieśni, paginacja). `pdf_nuty.py` rysuje
   partyturę (port `score()`/`drawNote()` z prototypu web; klucze/znaki = ścieżki SVG przez fpdf2).
 - `tests/` — `pytest`; uruchom po każdej zmianie logiki lub bazy.

@@ -49,16 +49,22 @@
   function voiceNotes(v, k) {
     var eff = {}, bar = -1, prev = null;
     return (v.notes || []).map(function (n) {
-      var o = { t: n.t, dur: n.dur, bar: n.bar, rest: !!n.rest, tie: !!n.tie, lyr: n.lyr };
+      var o = { t: n.t, dur: n.dur, bar: n.bar, rest: !!n.rest, tie: !!n.tie, lyr: n.lyr, chord: n.chord };
       if (n.rest) { prev = null; return o; }
-      o.d = n.d + k.ds; o.midi = n.midi + k.tr; o.acc = n.acc || null;
-      if (k.tr) {
-        if (n.bar !== bar) { eff = {}; bar = n.bar; }
-        var L = ((o.d % 7) + 7) % 7, alt = o.midi - (12 * (Math.floor(o.d / 7) + 1) + STEP[L]);
-        var cur = eff[o.d] != null ? eff[o.d] : keyAlt(k.fifths, L);
-        o.acc = (alt === cur || (prev && prev.tie && prev.d === o.d)) ? null : (ACC[alt] || null);
-        eff[o.d] = alt;
-      }
+      if (n.bar !== bar) { eff = {}; bar = n.bar; }
+      var head = function (h, tied) {                    // jedna główka: transpozycja i znak w obrębie taktu
+        var x = { d: h.d + k.ds, midi: h.midi + k.tr, acc: h.acc || null };
+        if (k.tr) {
+          var L = ((x.d % 7) + 7) % 7, alt = x.midi - (12 * (Math.floor(x.d / 7) + 1) + STEP[L]);
+          var cur = eff[x.d] != null ? eff[x.d] : keyAlt(k.fifths, L);
+          x.acc = (alt === cur || tied) ? null : (ACC[alt] || null);
+          eff[x.d] = alt;
+        }
+        return x;
+      };
+      var m = head(n, prev && prev.tie && prev.d === n.d + k.ds);
+      o.d = m.d; o.midi = m.midi; o.acc = m.acc;
+      if (n.more && n.more.length) o.more = n.more.map(function (h) { return head(h, prev && prev.tie); });   // akord (model z chwytów)
       prev = o;
       return o;
     });
@@ -110,8 +116,10 @@
     return "";
   }
   // nuta (engine.js drawNote) → {svg, top, bot}
-  function drawNote(n, x, s, ref, up, unit) {
+  // stem: liczba = trzonek dłuższy o tyle px (akord), -1 = sama główka (pozostałe dźwięki akordu)
+  function drawNote(n, x, s, ref, up, unit, stem) {
     var off = n.d - ref, cy = 4 * s - off * s / 2, out = "", k, top = cy - s * 0.6, bot = cy + s * 0.6;
+    var ext = stem > 0 ? stem : 0, sl = s * 3.4 + ext;
     var v = noteVal(n.dur, unit), lw = Math.max(1, s * 0.13);
     for (k = -2; k >= off; k -= 2) out += rect(x - s * 1.05, 4 * s - k * s / 2 - lw / 2, s * 2.1, lw);
     for (k = 10; k <= off; k += 2) out += rect(x - s * 1.05, 4 * s - k * s / 2 - lw / 2, s * 2.1, lw);
@@ -121,11 +129,11 @@
       + ' transform="rotate(' + (whole ? -10 : -22) + ' ' + px(x) + ' ' + px(cy) + ')"'
       + (hollow ? ' fill="none" stroke="currentColor" stroke-width="' + px(Math.max(1.2, s * 0.2)) + '"' : "") + "/>";
     var sw = Math.max(1.1, s * 0.16), flags = v.base <= 0.5 ? Math.round(Math.log(1 / v.base) / Math.LN2) : 0;
-    if (!whole) {
-      if (up) { out += rect(x + s * 0.53, cy - s * 3.4, sw, s * 3.4); top = Math.min(top, cy - s * 3.4); }
-      else { out += rect(x - s * 0.66, cy, sw, s * 3.4); bot = Math.max(bot, cy + s * 3.4); }
+    if (!whole && stem !== -1) {
+      if (up) { out += rect(x + s * 0.53, cy - sl, sw, sl); top = Math.min(top, cy - sl); }
+      else { out += rect(x - s * 0.66, cy, sw, sl); bot = Math.max(bot, cy + sl); }
       for (var f = 0; f < flags; f++) {
-        var sx = up ? x + s * 0.53 + sw : x - s * 0.66 + sw, d = up ? 1 : -1, y0 = up ? cy - s * 3.4 + f * s * 0.75 : cy + s * 3.4 - f * s * 0.75;
+        var sx = up ? x + s * 0.53 + sw : x - s * 0.66 + sw, d = up ? 1 : -1, y0 = up ? cy - sl + f * s * 0.75 : cy + sl - f * s * 0.75;
         out += '<path d="M' + px(sx) + " " + px(y0)
           + " C" + px(sx + s * 0.15) + " " + px(y0 + d * s * 0.9) + " " + px(sx + s * 1.1) + " " + px(y0 + d * s * 1.1) + " " + px(sx + s * 0.75) + " " + px(y0 + d * s * 2.4)
           + " C" + px(sx + s * 0.9) + " " + px(y0 + d * s * 1.45) + " " + px(sx + s * 0.3) + " " + px(y0 + d * s * 1.15) + " " + px(sx) + " " + px(y0 + d * s * 1.0) + 'Z"/>';
@@ -157,6 +165,30 @@
     }
     if (v.dot) out += '<circle cx="' + px(x + s * 0.9) + '" cy="' + px(1.5 * s + y) + '" r="' + px(s * 0.19) + '"/>';
     return out;
+  }
+
+  // akord na jednym trzonku (model z chwytów: n.more = pozostałe dźwięki); sekundy przesunięte w bok,
+  // znaki przygodne schodkami. → {svg, top, bot, cy, cys, up}
+  function drawChord(n, x, s, ref, up, unit) {
+    var hs = [n].concat(n.more).slice().sort(function (a, b) { return a.d - b.d; });
+    var lo = hs[0].d - ref, hi = hs[hs.length - 1].d - ref;
+    if (up == null) up = (lo + hi) / 2 < 4;
+    var span = (hi - lo) * s / 2, out = "", top = 1e9, bot = -1e9, cys = [], shifted = [], col = 0;
+    hs.forEach(function (h, i) {
+      var sh = i > 0 && hs[i].d - hs[i - 1].d === 1 && !shifted[i - 1];
+      shifted[i] = sh;
+      var hx = sh ? (up ? x + s * 1.2 : x - s * 1.2) : x;
+      var stemHead = up ? i === 0 : i === hs.length - 1;
+      var r = drawNote({ d: h.d, dur: n.dur, acc: null }, hx, s, ref, up, unit, stemHead ? span : -1);
+      out += r.svg; top = Math.min(top, r.top); bot = Math.max(bot, r.bot); cys.push(r.cy);
+    });
+    for (var i = hs.length - 1; i >= 0; i--) {             // znaki od góry, co drugi dalej w lewo
+      if (!hs[i].acc) continue;
+      var cy = 4 * s - (hs[i].d - ref) * s / 2;
+      out += accGlyph(hs[i].acc, x - s * (2.0 + 1.1 * (col % 2)), cy, s);
+      col++;
+    }
+    return { svg: out, top: top, bot: bot, cy: cys[up ? 0 : cys.length - 1], cys: cys, up: up };
   }
 
   // pięciolinie dla wybranego głosu: [{clef, parts:[{notes, up}], lyr}]
@@ -206,6 +238,9 @@
     need.forEach(function (r) { (r || []).forEach(function (w) { if (w > maxNeed) maxNeed = w; }); });
     while (bps > 1 && maxNeed > (W - x0 - hw(true) - 2) / bps * 0.97) bps--;
     var html = "", systems = [], chordAt = function (b) { var c = (music.bars[b] || {}).chord; return c || null; };
+    var chordNotes = null;                               // model z chwytów: nazwy akordów przy nutach (n.chord)
+    music.voices.forEach(function (v) { if (!chordNotes && (v.notes || []).some(function (n) { return n.chord; }))
+      chordNotes = v.notes.filter(function (n) { return n.chord; }); });
     for (var sb = 0; sb < NB; sb += bps) {
       var be = Math.min(NB, sb + bps), first = sb === 0, h0 = hw(first);
       var bw = (W - x0 - h0 - 2) / bps;
@@ -237,14 +272,16 @@
               out += '<g class="nt" data-a="' + n.t + '" data-b="' + (n.t + n.dur) + '">' + g + "</g>";
               return;
             }
-            var r = drawNote(n, x, s, ref, p.up, unit);
+            var r = n.more && n.more.length ? drawChord(n, x, s, ref, p.up, unit) : drawNote(n, x, s, ref, p.up, unit);
             top = Math.min(top, r.top); bot = Math.max(bot, r.bot);
             g = r.svg;
             if (n.tie) {                                   // łuk do następnej nuty (albo do końca systemu)
               var nn = ns[i + 1], x2 = nn && !nn.rest && nn.bar < be ? nx(nn) - s * 0.7 : x0 + sw - s * 0.3;
-              var yy = r.up ? r.cy + s * 0.65 : r.cy - s * 0.65, dd = r.up ? 1 : -1, x1 = x + s * 0.7, mx = (x1 + x2) / 2;
-              g += '<path d="M' + px(x1) + " " + px(yy) + " Q" + px(mx) + " " + px(yy + dd * s * 1.1) + " " + px(x2) + " " + px(yy)
-                + " Q" + px(mx) + " " + px(yy + dd * s * 0.75) + " " + px(x1) + " " + px(yy) + 'Z"/>';
+              (r.cys || [r.cy]).forEach(function (cy) {
+                var yy = r.up ? cy + s * 0.65 : cy - s * 0.65, dd = r.up ? 1 : -1, x1 = x + s * 0.7, mx = (x1 + x2) / 2;
+                g += '<path d="M' + px(x1) + " " + px(yy) + " Q" + px(mx) + " " + px(yy + dd * s * 1.1) + " " + px(x2) + " " + px(yy)
+                  + " Q" + px(mx) + " " + px(yy + dd * s * 0.75) + " " + px(x1) + " " + px(yy) + 'Z"/>';
+              });
             }
             out += '<g class="nt" data-a="' + n.t + '" data-b="' + (n.t + n.dur) + '">' + g + "</g>";
           });
@@ -257,7 +294,7 @@
         // tekst pod nutami: sylaby bieżącej zwrotki
         var ly = [];
         if (stf.lyr) stf.lyr.forEach(function (n) {
-          if (n.rest || n.bar < sb || n.bar >= be || !n.lyr) return;
+          if (n.bar < sb || n.bar >= be || !n.lyr) return;   // pauza z sylabą: tekst bez akordu (N.C.)
           var t = n.lyr[verse] != null ? n.lyr[verse] : (n.lyr[0] || "");
           if (t) ly.push({ x: nx(n), t: t, a: n.t, b: n.t + n.dur });
         });
@@ -274,12 +311,22 @@
       var y = 4, body = "", stTops = [];
       if (o.chords) {
         var cy0 = y + fs * 1.0, chs = "";
-        for (var b = sb; b < be; b++) {
+        var cht = function (c, x) {
+          return '<text class="ch" x="' + px(x) + '" y="' + px(cy0) + '" font-size="' + px(fs) + '" data-pl="' + esc(c) + '">'
+            + esc(o.chordName ? o.chordName(c) : c) + "</text>";
+        };
+        if (chordNotes) {                                  // przy nutach (zmiana akordu także w środku taktu)
+          var cr = -1e9, at = [];
+          chordNotes.forEach(function (n) { if (n.bar >= sb && n.bar < be) at.push([nx(n) - s * 0.6, n.chord, n]); });
+          if (chordAt(sb) && !(at.length && at[0][2].bar === sb && at[0][2].t === (sp.start[sb] || 0))) at.unshift([bx(sb) + bw * 0.08, chordAt(sb)]);
+          at.forEach(function (a) {
+            var xx = Math.max(a[0], cr + fs * 0.4);
+            chs += cht(a[1], xx);
+            cr = xx + a[1].length * fs * 0.6;
+          });
+        } else for (var b = sb; b < be; b++) {
           var c = chordAt(b);
-          if (c && (b === sb || c !== chordAt(b - 1))) {
-            chs += '<text class="ch" x="' + px(bx(b) + bw * 0.08) + '" y="' + px(cy0) + '" font-size="' + px(fs) + '" data-pl="' + esc(c) + '">'
-              + esc(o.chordName ? o.chordName(c) : c) + "</text>";
-          }
+          if (c && (b === sb || c !== chordAt(b - 1))) chs += cht(c, bx(b) + bw * 0.08);
         }
         body += chs;
         y += fs * 1.35;
