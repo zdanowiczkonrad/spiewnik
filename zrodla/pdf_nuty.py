@@ -19,6 +19,7 @@ from nuty import bar_units
 K = 210 / 794                       # mm na 1 px projektu (A4 = 794 × 1123 px)
 PT = K / 0.3528                     # px → pt (rozmiar fontu)
 PAD, PAD_B = 56, 44                 # marginesy strony (px)
+NUTY_S = 11.0                       # odstęp linii pięciolinii (px): 2× dawnej skali 5.5 — czytelne z pulpitu
 PAGE_W, PAGE_H = 794, 1123
 C_INK = (17, 17, 17); C_LINE = (51, 51, 51); C_BAR = (34, 34, 34); C_LB = (85, 85, 85); C_META = (68, 68, 68)
 C_FOOT = (85, 85, 85); C_RULE = (187, 187, 187)
@@ -96,7 +97,7 @@ def staff_extent(st, sb, be, s, unit):
     return lo, hi
 
 
-def score(model, x0, y0, w, s, bps, gap, fs, verse=0):
+def score(model, x0, y0, w, s, bps, gap, fs, verse=0, systems=None):
     """Port score() z engine.js. Zwraca (elementy, wysokość). Elementy: krotki rysowane przez `render`."""
     it = []
     y = y0
@@ -109,7 +110,7 @@ def score(model, x0, y0, w, s, bps, gap, fs, verse=0):
     meter = model["meter"]
     chords = [b["chord"] for b in model["bars"]]
     q = unit / 4                                   # ćwierćnuta w jednostkach
-    for sb in range(0, NB, bps):
+    for sb in (systems if systems is not None else range(0, NB, bps)):   # systems: początki systemów do narysowania
         be = min(NB, sb + bps); first = sb == 0
         hw = s * 3.4 + nAcc * s * 0.95 + (s * 2.4 if first else 0) + s * 0.4
         bw = (w - hw) / bps                        # pełne systemy kończą się równo (prototyp: bw stałe)
@@ -169,12 +170,12 @@ def score(model, x0, y0, w, s, bps, gap, fs, verse=0):
                     if n["bar"] < sb or n["bar"] >= be or n.get("rest"): continue
                     t = n["lyr"][verse] if verse < len(n["lyr"]) else ""
                     if t: it.append(("lyric", nx(n), y + ld, fs, t))
-                y += ld + fs * 1.5
+                y += ld + fs * 1.1
                 prev_bottom = y
             else:
                 prev_bottom = y + below
             if si < len(staves) - 1:
-                y += s * 3.2 if st["lyr"] is not None else s * 2.2
+                y += s * 1.8 if st["lyr"] is not None else s * 2.2
             else:
                 y = prev_bottom
         if len(staves) > 1:
@@ -405,23 +406,60 @@ def page_for_song(pdf, s, nr, book_title, site):
     P.rect(PAD, rule_y, W, 1.5, C_INK)
     # --- stopka (pozycja stała) ---
     foot_rule = PAGE_H - PAD_B - 26
-    # --- partytura + zwrotki: dobór skali, żeby zmieścić się nad stopką ---
+    bottom = foot_rule - 12
+
+    def footer():
+        P.rect(PAD, foot_rule, W, 1, C_RULE)
+        pdf.set_font("sans", "", 12 * PT); pdf.set_text_color(*C_FOOT)
+        fy = foot_rule + 1 + 8 + 11.5
+        pdf.text(P.X(PAD), P.Y(fy), "%s · %s" % (book_title, site))
+        rt = ("wersja %s · " % BUILD_VERSION if BUILD_VERSION else "") + "s. %d" % pdf.page_no()
+        pdf.text(P.X(right) - pdf.get_string_width(rt), P.Y(fy), rt)
+        pdf.set_text_color(*INK)
+
+    def next_page():
+        """Stopka, nowa strona i krótki nagłówek kontynuacji; zwraca y początku treści."""
+        footer()
+        pdf.add_page()
+        pdf.set_font("sans", "", 12 * PT); pdf.set_text_color(*C_LB); pdf.set_char_spacing(0.08 * 12 * K)
+        pdf.text(P.X(PAD), P.Y(PAD + 11.5), ("%s · nr %d · cd." % (s["title"], nr)).upper())
+        pdf.set_char_spacing(0)
+        P.rect(PAD, PAD + 22, W, 1.5, C_INK)
+        return PAD + 22 + 1.5 + 22
+
+    # --- partytura: nuty w skali NUTY_S (2× skali z jednej strony na pieśń), systemy przechodzą na kolejne strony ---
+    sc, vfs = NUTY_S, 15
+    gap, fs = 14, 20
+    bps = bars_per_system(pdf, m, W, sc, fs)
+    y = rule_y + 1.5 + 12
+    for sb in range(0, len(m["bars"]), bps):
+        _, h = score(m, PAD, 0, W, sc, bps, gap, fs, systems=[sb])
+        if y + h - gap > bottom: y = next_page()
+        items, h = score(m, PAD, y, W, sc, bps, gap, fs, systems=[sb])
+        P.render(items); y += h
+    # --- pozostałe zwrotki pod partyturą albo na następnej stronie ---
     verses = stanzas_after_first(s["body"])
-    top = rule_y + 1.5 + 22
-    for sc, vfs in ((5.5, 14), (5.25, 13.5), (5.0, 13), (4.75, 12.5), (4.5, 12), (4.25, 11.5), (4.0, 11), (3.6, 10)):
-        items, h = score(m, PAD, top + 4, W, sc, 5, 18 * sc / 5.5, 12 * sc / 5.5)
-        vh = verses_height(pdf, verses, vfs, W)
-        if top + 4 + h + 10 + vh <= foot_rule - 12: break
-    P.render(items)
-    draw_verses(pdf, P, verses, vfs, top + 4 + h - 18 * sc / 5.5 + 16, W)
-    # stopka
-    P.rect(PAD, foot_rule, W, 1, C_RULE)
-    pdf.set_font("sans", "", 12 * PT); pdf.set_text_color(*C_FOOT)
-    fy = foot_rule + 1 + 8 + 11.5
-    pdf.text(P.X(PAD), P.Y(fy), "%s · %s" % (book_title, site))
-    rt = ("wersja %s · " % BUILD_VERSION if BUILD_VERSION else "") + "s. %d" % pdf.page_no()
-    pdf.text(P.X(right) - pdf.get_string_width(rt), P.Y(fy), rt)
-    pdf.set_text_color(*INK)
+    if verses:
+        vy = y - gap + 16
+        if vy + verses_height(pdf, verses, vfs, W) > bottom: vy = next_page()
+        draw_verses(pdf, P, verses, vfs, vy, W)
+    footer()
+
+
+def bars_per_system(pdf, m, W, s, fs):
+    """Ile taktów w systemie (4 → 1), żeby sylaby 1. zwrotki zmieściły się w każdym takcie bez wypychania
+    tekstu poza margines: suma szerokości sylab (+ odstęp) ≤ szerokość taktu."""
+    nacc = abs(m["key"]["fifths"])
+    pdf.set_font("sans", "", fs * PT)
+    need = [0.0] * len(m["bars"])
+    for v in m["voices"]:
+        for n in v["notes"]:
+            t = (n.get("lyr") or [""])[0]
+            if t: need[n["bar"]] += pdf.get_string_width(t) / K + fs * 0.45
+    for bps in (4, 3, 2):
+        bw = (W - (s * 3.4 + nacc * s * 0.95 + s * 2.4 + s * 0.4)) / bps
+        if max(need) <= bw * 0.9: return bps
+    return 1
 
 
 def _col_split(verses):

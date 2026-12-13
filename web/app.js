@@ -68,6 +68,7 @@
   function openSong(nr) {
     var s = byNr[nr];
     if (!s) { closeSong(); return; }
+    if (nr !== curNr) exitFS(true);          // pełny ekran kończy się przy zmianie pieśni
     songEl.innerHTML =
       '<span class="num">' + s.nr + '</span>'
       + '<h2>' + escapeHtml(s.title) + '</h2>'
@@ -91,6 +92,7 @@
   }
   function closeSong() {
     var was = !songview.hidden;
+    exitFS(true);
     songview.hidden = true;
     document.body.style.overflow = "";
     if (was) { pausePlay(); hidePop(); emit(); }
@@ -389,6 +391,8 @@
     pause: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="currentColor"/></svg>',
     reset: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg>',
     snd: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>',
+    fs: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>',
+    close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     mute: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6"/></svg>'
   };
   var player = document.createElement("div");
@@ -402,10 +406,17 @@
     + '<button id="pPlay" class="pplay" aria-label="Odtwarzaj"></button>'
     + '<button id="pReset" class="iconbtn" aria-label="Od początku" title="Od początku">' + IC.reset + '</button>'
     + '<button id="pMute" class="iconbtn"></button>'
+    + '<button id="pFs" class="iconbtn" aria-label="Pełny ekran" title="Pełny ekran">' + IC.fs + '</button>'
     + '</div>'
     + '<button id="pOthers" class="iconbtn pothers"></button>'
     + '</div>';
   songview.appendChild(player);
+  // pełny ekran: pływające przyciski w rogu (odtwórz/pauza — nie u uczestnika wspólnego grania — i wyjście)
+  var fsctl = document.createElement("div");
+  fsctl.className = "fsctl"; fsctl.hidden = true;
+  fsctl.innerHTML = '<button id="fsPlay" class="fsb" aria-label="Odtwarzaj"></button>'
+    + '<button id="fsExit" class="fsb" aria-label="Zamknij pełny ekran" title="Zamknij pełny ekran">' + IC.close + '</button>';
+  songview.appendChild(fsctl);
 
   function nutyTab() { return !!M && P.tab === "nuty"; }
   function noteSize() { var i = parseInt(localStorage.getItem("noteSize") || "2", 10); return (i >= 0 && i < NS.length) ? i : 2; }
@@ -624,7 +635,9 @@
   }
   function clearTextLine() { songEl.querySelectorAll(".ln.cur").forEach(function (el) { el.classList.remove("cur"); }); }
   function lineEls(v, j) {
-    var g = LINES[v], L = g && g[j];
+    // linie nut bez odpowiednika w tekście tej zwrotki (refren wypisany raz albo skrócony „Chwała…"):
+    // zostaje podświetlona ostatnia linia zwrotki, bez skoku do refrenu w innym miejscu strony
+    var g = LINES[v], L = g && (g[j] || g[g.length - 1]);
     return L ? [L.ch, L.tx].filter(Boolean) : [];
   }
   function textLine(w) {
@@ -638,7 +651,7 @@
     var nl = (M.lines || []).length, prev = w.line > 0 ? lineEls(w.verse, w.line - 1) : (w.verse > 0 ? lineEls(w.verse - 1, nl - 1) : []);
     var vis = function (a) { return a.filter(function (el) { return el.offsetHeight > 0; })[0]; };
     var target = vis(prev) || vis(els);
-    if (target) followTo(target, !vis(prev));
+    if (target) followTo(target, !vis(prev), vis(els));
   }
   function followScore(bar) {
     var sys = $("#nuty").querySelectorAll(".sys"), i = 0;
@@ -646,19 +659,21 @@
     var fk = "n" + P.voice + ":" + i;
     if (!sys.length || fk === P.follow) return;
     P.follow = fk;
-    followTo(sys[Math.max(0, i - 1)], i === 0);
+    followTo(sys[Math.max(0, i - 1)], i === 0, sys[i]);
   }
   // spokojne przewijanie: poprzednia linia/system u góry, ~1,3 s ease-in-out; pomiar z DOM
   var anim = null;
   function stickyH() { return songbar.offsetHeight + (sub.hidden ? 0 : sub.offsetHeight); }
-  function followTo(el, onlyIfHidden) {
+  // pełny ekran: bez pasków (margines 14 px) i tylko do przodu — wstecz jedynie, gdy bieżącej linii (cur) nie widać
+  // (ręczne przewinięcie, seek, nowa zwrotka w nutach, zmiana układu)
+  function followTo(el, onlyIfHidden, cur) {
     var vr = songview.getBoundingClientRect(), r = el.getBoundingClientRect();
-    var top = r.top - vr.top + songview.scrollTop, sh = stickyH();
-    if (onlyIfHidden) {                                  // pierwsza linia: przewiń tylko, gdy jej nie widać
-      var bottom = vr.height - (player.hidden ? 0 : player.offsetHeight);
-      if (r.top - vr.top >= sh && r.bottom - vr.top <= bottom) return;
-    }
-    var target = Math.max(0, Math.min(songview.scrollHeight - songview.clientHeight, top - sh - 4));
+    var top = r.top - vr.top + songview.scrollTop, sh = FS ? 0 : stickyH();
+    var bottom = vr.height - (FS || player.hidden ? 0 : player.offsetHeight);
+    var seen = function (x) { var q = x.getBoundingClientRect(); return q.top - vr.top >= sh && q.bottom - vr.top <= bottom; };
+    if (onlyIfHidden && seen(el)) return;                // pierwsza linia: przewiń tylko, gdy jej nie widać
+    var target = Math.max(0, Math.min(songview.scrollHeight - songview.clientHeight, top - sh - (FS ? 14 : 4)));
+    if (FS && target < songview.scrollTop - 1 && cur && seen(cur)) return;
     scrollAnim(target);
   }
   function scrollAnim(target) {
@@ -681,6 +696,7 @@
   function playerUI() {
     ["pPlay", "pReset", "pSlower", "pFaster", "pTempo", "trDown", "trUp", "trVal"].forEach(function (id) { $("#" + id).disabled = remote; });
     songview.classList.toggle("remote", remote);
+    fsUI();
     if (!M) return;
     var pb = $("#pPlay");
     pb.innerHTML = P.playing ? IC.pause : IC.play;
@@ -696,7 +712,11 @@
     ob.textContent = "Inne głosy: " + (others() === "quiet" ? "cicho" : "wyłączone");
     ob.hidden = M.voices.length < 2 || P.voice === "*";
   }
-  $("#pPlay").addEventListener("click", function () { if (remote) return; if (P.playing) pausePlay(); else startPlay(); emit(); });
+  function togglePlay() { if (remote) return; if (P.playing) pausePlay(); else startPlay(); emit(); }
+  $("#pPlay").addEventListener("click", togglePlay);
+  $("#fsPlay").addEventListener("click", function () { togglePlay(); fsWake(); });
+  $("#fsExit").addEventListener("click", function () { exitFS(); });
+  $("#pFs").addEventListener("click", function () { enterFS(); });
   $("#pReset").addEventListener("click", function () { if (remote) return; seekTo(0); emit(); });
   $("#pSlower").addEventListener("click", function () { if (!remote) { setTempo(P.tempo - 2); emit(); } });
   $("#pFaster").addEventListener("click", function () { if (!remote) { setTempo(P.tempo + 2); emit(); } });
@@ -710,6 +730,71 @@
   var _rt; window.addEventListener("resize", function () {
     clearTimeout(_rt); _rt = setTimeout(function () { if (M && !songview.hidden) { measureBar(); renderScore(); } }, 150);
   });
+
+  // ---- pełny ekran (widok, nie sterowanie — działa też u uczestnika wspólnego grania) ----
+  // Fullscreen API na dokumencie, gdy jest (iPhone Safari go nie ma → sama klasa CSS „pełny ekran w stronie");
+  // wake lock tylko w trakcie grania w pełnym ekranie
+  var FS = false, fsReal = false, wake = null, fsIdle = 0;
+  function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function enterFS() {
+    if (FS || songview.hidden) return;
+    FS = true; hidePop();
+    songview.classList.add("fs"); document.documentElement.classList.add("spw-fs");
+    fsctl.hidden = false;
+    var d = document.documentElement, req = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (req && !fsEl()) {
+      fsReal = true;
+      try {
+        var pr = req.call(d);
+        if (pr && pr.catch) pr.catch(function () { fsReal = false; });
+      } catch (e) { fsReal = false; }
+    }
+    fsUI();
+    P.follow = ""; cursor(true);
+  }
+  function exitFS(leaving) {                            // leaving: zmiana pieśni / lista — bez ponownego przewijania
+    if (!FS) return;
+    var real = fsReal;
+    FS = false; fsReal = false;
+    songview.classList.remove("fs", "fs-idle"); document.documentElement.classList.remove("spw-fs");
+    fsctl.hidden = true; clearTimeout(fsIdle);
+    wakeLock();
+    if (real && fsEl()) {
+      var ex = document.exitFullscreen || document.webkitExitFullscreen;
+      try { var pr = ex && ex.call(document); if (pr && pr.catch) pr.catch(function () { /* już wyszedł */ }); } catch (e) { /* już wyszedł */ }
+    }
+    if (!leaving && M && !songview.hidden) { measureBar(); P.follow = ""; cursor(true); }
+  }
+  function onFsChange() { if (FS && fsReal && !fsEl()) exitFS(); }   // Esc / gest przeglądarki
+  document.addEventListener("fullscreenchange", onFsChange);
+  document.addEventListener("webkitfullscreenchange", onFsChange);
+  function fsUI() {
+    var b = $("#fsPlay");
+    b.hidden = remote;
+    b.innerHTML = P.playing ? IC.pause : IC.play;
+    b.setAttribute("aria-label", P.playing ? "Pauza" : "Odtwarzaj");
+    fsWake();
+    wakeLock();
+  }
+  function fsWake() {                                   // przyciski w rogu: pełne 3 s po dotknięciu, potem przygaszone
+    songview.classList.remove("fs-idle"); clearTimeout(fsIdle);
+    if (FS && P.playing) fsIdle = setTimeout(function () { if (FS && P.playing) songview.classList.add("fs-idle"); }, 3000);
+  }
+  songview.addEventListener("click", function (e) { if (FS && !e.target.closest(".fsctl")) fsWake(); });
+  function wakeLock() {
+    var want = FS && P.playing && document.visibilityState === "visible";
+    if (want && !wake && navigator.wakeLock && navigator.wakeLock.request) {
+      wake = "…";
+      navigator.wakeLock.request("screen").then(function (l) {
+        if (!(FS && P.playing)) { wake = null; l.release().catch(function () { /* nic */ }); return; }
+        wake = l;
+        l.addEventListener("release", function () { if (wake === l) wake = null; });
+      }, function () { wake = null; });
+    } else if (!want && wake && wake !== "…") {
+      var l = wake; wake = null; l.release().catch(function () { /* nic */ });
+    }
+  }
+  document.addEventListener("visibilitychange", wakeLock);
 
   // ---- API dla wspólnego grania (kontrakt §4) ----
   function state() {
@@ -772,7 +857,8 @@
   window.addEventListener("hashchange", route);
   window.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
-    if (!chordsview.hidden) closeChords();
+    if (FS) exitFS();                                    // pełny ekran w stronie: Esc najpierw z niego wychodzi
+    else if (!chordsview.hidden) closeChords();
     else if (!songview.hidden) history.back();
   });
   route();

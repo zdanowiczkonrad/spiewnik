@@ -107,3 +107,15 @@ def test_piesn_religijna_wolny_tekst_bez_dopisanych_chwytow():
     path = os.path.join(common.DB, "religijne", "dzieki-ci-panie-za-cialo-twe-i-krew.md")
     s = common.parse_md(path)
     assert verse_chords(s["body"], s["music"])[1] == set()
+
+
+def test_skrocony_refren_w_kolejnych_zwrotkach():
+    """Zwrotka 2 krótsza o refren skrócony „…" — chwyty nad jej liniami, skrót bez chwytów."""
+    body = ("   C       G\n1. Ala ma kota,\nC       G\nOla ma psa.\nF        C\nChwała na wysokości,\nG     C\nPokój ziemi.\n\n"
+            "2. Ela ma rybkę,\nUla ma kurę.\nChwała na wysokości...")
+    lines, gen = common.verse_chords(body)
+    assert len(gen) == 2
+    out = "\n".join(lines)
+    assert "Chwała na wysokości..." in out
+    i = lines.index("Chwała na wysokości...")
+    assert lines[i - 1].strip() == "Ula ma kurę." and not common.is_chord_line(lines[i - 1])
